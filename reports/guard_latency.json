@@ -1,0 +1,14 @@
+{
+  "n_messages": 1000,
+  "p50_ms": 26.46,
+  "p95_ms": 71.03,
+  "p99_ms": 106.64,
+  "max_ms": 162.03,
+  "decisions": {
+    "ALLOW": 640,
+    "BLOCK": 295,
+    "SANITIZE": 65
+  },
+  "model": "v1@fichier:model.joblib",
+  "cpu": "Intel64 Family 6 Model 142 Stepping 9, GenuineIntel"
+}
