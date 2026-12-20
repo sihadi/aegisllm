@@ -64,6 +64,7 @@ dev = [
     "bandit>=1.7",
     "pip-audit>=2.7",
     "locust>=2.29",
+    "pre-commit-hooks>=5.0",  # hooks lancés en `python -m` (lanceurs .exe bloqués, ADR 0001)
 ]
 
 [tool.hatch.build.targets.wheel]

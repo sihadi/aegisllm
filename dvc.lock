@@ -5,8 +5,8 @@ stages:
     deps:
     - path: src/aegis/data/download.py
       hash: md5
-      md5: 2c04ec6fe3ec719a6add7ab5077249c1
-      size: 1809
+      md5: 4d4e1d6adf28a328eb485e8758cfd5db
+      size: 1794
     params:
       params.yaml:
         data.datasets:
@@ -44,8 +44,8 @@ stages:
       nfiles: 4
     - path: src/aegis/data/clean.py
       hash: md5
-      md5: d99c50c20571521f58aa3414d797142c
-      size: 4606
+      md5: 7cfe7e9d7ba89805665169727cbeb0ec
+      size: 4613
     - path: src/aegis/data/schemas.py
       hash: md5
       md5: fb314f1f3da3b97eddabdcb255693928
@@ -69,8 +69,8 @@ stages:
       size: 1528558
     - path: reports/data_stats.json
       hash: md5
-      md5: cbe670bd01dde904cc605e417d34f298
-      size: 752
+      md5: 565a163b7eb70e709022bd5ea952a38f
+      size: 754
   split:
     cmd: python -m aegis.data.split data/interim/clean.parquet
     deps:

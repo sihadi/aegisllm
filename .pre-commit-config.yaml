@@ -1,27 +1,47 @@
 # Hooks lancés à chaque commit : format, lint, typage, détection de secrets (ENF-09, ENF-14).
 repos:
-  - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
-    hooks:
-      - id: trailing-whitespace
-      - id: end-of-file-fixer
-      - id: check-yaml
-        args: [--unsafe]
-      - id: check-added-large-files
-        args: [--maxkb=1024]
-      - id: detect-private-key
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.8
-    hooks:
-      - id: ruff
-        args: [--fix]
-      - id: ruff-format
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.0
     hooks:
       - id: gitleaks-docker  # binaire Go bloqué par Smart App Control (ADR 0001)
   - repo: local
     hooks:
+      # Hooks de base lancés comme modules Python : les lanceurs .exe générés par pre-commit
+      # sont bloqués par Smart App Control sur le poste de développement (ADR 0001).
+      - id: trailing-whitespace
+        name: trim trailing whitespace
+        entry: uv run python -m pre_commit_hooks.trailing_whitespace_fixer
+        language: system
+        types: [text]
+      - id: end-of-file-fixer
+        name: fix end of files
+        entry: uv run python -m pre_commit_hooks.end_of_file_fixer
+        language: system
+        types: [text]
+      - id: check-yaml
+        name: check yaml
+        entry: uv run python -m pre_commit_hooks.check_yaml --unsafe
+        language: system
+        types: [yaml]
+      - id: check-added-large-files
+        name: check for added large files
+        entry: uv run python -m pre_commit_hooks.check_added_large_files --maxkb=1024
+        language: system
+      - id: detect-private-key
+        name: detect private key
+        entry: uv run python -m pre_commit_hooks.detect_private_key
+        language: system
+        types: [text]
+      - id: ruff
+        name: ruff (lint)
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff (format)
+        entry: uv run ruff format
+        language: system
+        types: [python]
       - id: mypy
         name: mypy (src/)
         entry: uv run mypy

@@ -38,7 +38,7 @@ def download_classifier_dataset(key: str, cfg: dict[str, Any], seed: int) -> pd.
 
 
 def main() -> None:
-    # Niveau WARNING pour les bibliothèques (httpx journaliserait des URLs signées), INFO pour aegis.
+    # Bibliothèques en WARNING (httpx journaliserait des URLs signées), aegis en INFO.
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     logging.getLogger("aegis").setLevel(logging.INFO)
     params = load_params()

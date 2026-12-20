@@ -40,3 +40,7 @@ simple et la plus sûre, puis de l'expliquer ici.
 - `pip install -e .` reste possible (critère E0) car hatchling est un backend PEP 517.
 - Sur le poste de développement Windows, Smart App Control bloque les DLL compilées de mypy :
   `[tool.uv] no-binary-package = ["mypy"]` installe la version Python pure (un peu plus lente).
+- Smart App Control bloque aussi les lanceurs `.exe` que pre-commit génère dans son cache : les
+  hooks de base (`pre-commit-hooks`) et Ruff sont donc déclarés en hooks `local` lancés par
+  `uv run` (modules Python, versions épinglées dans `uv.lock`) ; gitleaks tourne dans Docker.
+  Bénéfice : les hooks utilisent exactement les mêmes versions que la CI.
