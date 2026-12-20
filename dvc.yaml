@@ -42,3 +42,35 @@ stages:
       - split.test_frac
     outs:
       - data/processed
+
+  train_v1:
+    cmd: python -m aegis.models.train_v1
+    deps:
+      - src/aegis/models/train_v1.py
+      - src/aegis/models/base.py
+      - src/aegis/models/calibrate.py
+      - data/processed
+    params:
+      - seed
+      - models.v1
+    outs:
+      - models/v1/model.joblib
+      - models/v1/run.json:
+          cache: false
+
+  evaluate_v1:
+    cmd: python -m aegis.models.evaluate v1
+    deps:
+      - src/aegis/models/evaluate.py
+      - src/aegis/models/registry.py
+      - src/aegis/models/pyfunc.py
+      - models/v1/model.joblib
+      - data/frozen_test.parquet
+      - data/processed/test.parquet
+    params:
+      - evaluation
+    outs:
+      - reports/v1
+    metrics:
+      - reports/metrics.json:
+          cache: false

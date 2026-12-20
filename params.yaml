@@ -29,3 +29,16 @@ split:
   frozen_frac: 0.15           # jeu de test gelé : 15 % des données d'origine, créé une seule fois
   val_frac: 0.15
   test_frac: 0.15
+
+models:
+  v1:
+    word_ngram: [1, 2]
+    char_ngram: [3, 5]
+    min_df: 2
+    max_features_word: 50000
+    max_features_char: 100000
+    C: 4.0
+
+evaluation:
+  detect_threshold: 0.50      # = sanitize_threshold par défaut : l'attaque est au moins signalée
+  block_threshold: 0.80       # = block_threshold par défaut : sert au taux de faux blocages
