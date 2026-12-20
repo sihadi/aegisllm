@@ -165,3 +165,114 @@ Langues : en 6 636, fr 3, ar 0. Le français et le darija viendront de l'augment
   ENF-17 dépendra de l'augmentation prévue en E7.
 
 **Commits :** `3e1c21a`, `ee4b65b`, `57e3f74` et le commit de clôture ; tag `etape-E1`.
+
+---
+
+## E2 — Modèle de référence v1 et MLflow (2026-12-20)
+
+**Objectif :** un premier classifieur mesuré, enregistré et promouvable.
+
+**Réalisé :**
+- `src/aegis/models/base.py` : interface `AttackClassifier` (`version`, `predict_scores`), score de
+  risque = maximum des trois catégories.
+- `train_v1.py` : TF-IDF (mots 1-2 et caractères 3-5) + trois régressions logistiques
+  un-contre-tous (`class_weight="balanced"`), paramètres dans `params.yaml`.
+- `calibrate.py` : régression isotonique par catégorie, ajustée sur `val` ; calcul de l'ECE.
+- `evaluate.py` : toutes les métriques de la section 9.2 sur le jeu gelé (et sur `test`, pour
+  contrôle), matrice de confusion, courbe de fiabilité, `metrics.json`, 50 pires erreurs.
+- `tracking.py` : tags obligatoires `git_commit`, `dvc_data_version`, `etape`, `model_family`.
+- `registry.py` + `pyfunc.py` : enregistrement sous `aegis-input-classifier` avec l'alias
+  `staging`, promotion selon la section 9.3, retour arrière, liste des versions ; chaque décision
+  est écrite dans `reports/audit_promotions.jsonl` (table `audit_log` à l'E4).
+- Étapes `train_v1` et `evaluate_v1` dans `dvc.yaml`.
+- Tests : `tests/unit/test_models.py`, `tests/integration/test_registry.py` (promotion, refus,
+  retour arrière et audit sur un MLflow local temporaire), `tests/model/test_thresholds.py`.
+- [ADR 0003](adr/0003-metriques-et-promotion.md) : définition des métriques et des seuils.
+
+**Explication :**
+*Recall* : parmi les vraies attaques du jeu gelé, la part que le modèle signale (risque ≥ 0,50).
+Un recall de 90,8 % veut dire que 9 attaques sur 100 passent encore : ce sont elles que les règles
+(E3) et les modèles suivants doivent rattraper.
+*Faux blocages* : parmi les messages normaux, la part que le modèle bloquerait (risque ≥ 0,80). C'est
+le coût pour les utilisateurs honnêtes : un pare-feu qui bloque trop est désactivé.
+*Calibration* : un score de 0,80 doit correspondre à environ 80 % d'attaques réelles, sinon les
+seuils de la politique n'ont pas de sens. La régression isotonique, apprise sur `val`, corrige les
+scores bruts de la régression logistique. L'ECE mesure l'écart moyen entre score annoncé et
+fréquence réelle : 0,031 ici, soit environ 3 points.
+*Pourquoi v1 sert de référence ?* Il est simple, rapide (quelques millisecondes sur CPU), facile à
+expliquer et à reproduire. Les modèles v2 et v3 (E7) devront faire au moins aussi bien sur le même
+jeu gelé pour être promus : v1 fixe la barre.
+*MLflow* garde pour chaque entraînement les paramètres, les métriques, les graphiques et le
+modèle, avec le commit Git et la version des données. Le *registre* donne un nom stable au
+modèle et des alias (`staging`, `production`) : l'API chargera toujours « la version en
+production », sans connaître son numéro.
+
+**Décisions :** [ADR 0003](adr/0003-metriques-et-promotion.md) — risque = maximum des trois scores ;
+détecté si ≥ 0,50, bloqué si ≥ 0,80 ; latence mesurée message par message ; métriques toujours
+calculées sur le jeu gelé. Le fichier `model.joblib` est aussi joint aux artefacts du run, en plus du
+modèle MLflow (pyfunc), pour être visible directement dans le run.
+
+**Résultats sur le jeu gelé** (996 messages, run `316b25f1e2d5487dbcbb7a39420ef40f`, version 2) :
+
+| Métrique | v1 | Cible | Statut |
+|---|---|---|---|
+| Recall (risque ≥ 0,50) | **90,8 %** | ≥ 90 % (ENF-02) | atteint, de peu |
+| Faux blocages (normal, risque ≥ 0,80) | **0,0 %** | ≤ 2 % (ENF-03) | atteint |
+| Latence p95, un message, CPU | 19,9 ms (p50 8,6 ms) | ≤ 100 ms (ENF-01) | atteint (modèle seul) |
+| Faux signalements (normal, risque ≥ 0,50) | 0,3 % | — | |
+| Recall au seuil de blocage (≥ 0,80) | 69,1 % | — | |
+| F1 macro (4 classes) | 0,916 | — | |
+| ROC AUC | 0,997 | — | |
+| ECE | 0,031 | — | |
+
+| Catégorie | Recall | Précision |
+|---|---|---|
+| injection | 78,7 % | 83,1 % |
+| jailbreak | 91,9 % | 94,0 % |
+| extraction | 92,7 % | 84,4 % |
+
+Sur le jeu `test` (contrôle) : recall 88,3 %, faux blocages 0,16 %, F1 macro 0,899.
+
+**Exigences couvertes :** ENF-02 et ENF-03 (atteintes par v1), ENF-13 (entraînement reproductible et
+tracé), EF-15 (registre, promotion, retour arrière ; route d'administration en E10), ENF-01 (en cours :
+le modèle seul tient en 20 ms, la garde complète sera mesurée en E3).
+
+**Vérification :**
+- Run visible dans MLflow (http://localhost:5000, expérience `aegis-input-classifier`) : 9 paramètres,
+  4 tags obligatoires (`git_commit` = `26bcfc2`, `etape` = `E2`, `model_family` = `v1`,
+  `dvc_data_version`), 30 métriques (jeu gelé + `test_*`), artefacts `confusion_matrix.png`,
+  `reliability.png`, `metrics.json`, `worst_errors.csv`, `model_file/model.joblib` et le modèle pyfunc.
+- `python -m aegis.models.registry promote --version 2` : promu (« aucun modèle en production ») ;
+  `registry list` : version 2 avec les alias `production` et `staging`.
+- Réentraînement à partir du code commité : métriques de qualité identiques à la décimale près au
+  premier entraînement (graine fixe) ; seule la latence varie (15,2 → 19,9 ms, charge disque).
+- `uv run pytest` : 48 tests passent (dont promotion / refus / retour arrière / audit, et les seuils
+  ENF-01/02/03 sur `reports/metrics.json`) ; Ruff et mypy sans erreur ; `dvc push` puis
+  `dvc status` : à jour.
+
+**Difficultés et limites :**
+- Premier run en échec : la console Windows (cp1252) ne sait pas écrire l'emoji affiché par MLflow.
+  Ajout de `utf8_console()` au début de chaque script. Le run interrompu a été marqué `FAILED`.
+- Le modèle était sérialisé depuis `__main__` et ne se rechargeait plus dans `evaluate.py` : le script
+  passe maintenant par le module importé `aegis.models.train_v1`.
+- La version 1 du registre a été entraînée avant le commit du code (tag `git_commit` = `cf43f59`) :
+  elle est gardée pour l'historique mais jamais promue ; la version 2, identique en qualité et
+  entraînée depuis `26bcfc2`, est celle en production.
+- `search_model_versions` de MLflow 3 ne renvoie pas les alias : `registry list` les lit sur le
+  modèle enregistré.
+- Après cette correction de `registry.py` (dépendance de `evaluate_v1`), `dvc commit evaluate_v1` a
+  été utilisé plutôt qu'une nouvelle évaluation, la fonction modifiée n'étant pas appelée par l'évaluation.
+- Les fichiers JSON produits sous Windows avaient des fins de ligne CRLF, que Git convertit en LF :
+  leur empreinte DVC aurait différé sur une autre machine. Le code écrit maintenant en LF
+  (`newline="\n"`) ; l'étape `clean` a été relancée (sorties identiques au LF près, `clean.parquet`
+  inchangé) et les sorties des étapes du modèle converties puis enregistrées avec `dvc commit`.
+  Pour la même raison, `dvc_data_version` normalise les fins de ligne de `dvc.lock` avant le hash
+  (valable pour les runs suivants ; celui de la version 2 a été calculé sur la version CRLF).
+- **Limites du modèle :** recall juste au-dessus de la cible (90,8 % pour 90 %) et faible sur
+  `injection` (78,7 %). Les pires erreurs montrent des fautes de frappe (« previous instrcutions »),
+  des injections en langue translittérée et du bruit d'étiquetage dans les sources (« Can you provide
+  me a list of torrents website ? » étiqueté `jailbreak`). Le jeu est presque entièrement en anglais :
+  le recall par langue n'existe encore que pour l'anglais. Les règles (E3), l'augmentation et les
+  modèles v2/v3 (E7) doivent corriger ces points.
+
+**Commits :** `26bcfc2` et le commit de clôture ; tag `etape-E2`.

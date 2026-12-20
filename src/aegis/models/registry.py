@@ -158,13 +158,17 @@ def rollback(actor: str = "cli") -> str:
 
 def list_versions() -> list[dict[str, Any]]:
     client = _client()
+    # search_model_versions ne renvoie pas les alias : on les lit sur le modèle enregistré.
+    aliases: dict[str, list[str]] = {}
+    for alias, ver in client.get_registered_model(REGISTERED_MODEL).aliases.items():
+        aliases.setdefault(str(ver), []).append(alias)
     rows = []
     for mv in client.search_model_versions(f"name='{REGISTERED_MODEL}'"):
         metrics = client.get_run(mv.run_id).data.metrics
         rows.append(
             {
-                "version": mv.version,
-                "aliases": list(mv.aliases),
+                "version": str(mv.version),
+                "aliases": sorted(aliases.get(str(mv.version), [])),
                 "family": mv.tags.get("model_family"),
                 "recall": metrics.get("recall"),
                 "false_block_rate": metrics.get("false_block_rate"),

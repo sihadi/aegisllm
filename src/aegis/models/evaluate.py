@@ -182,8 +182,10 @@ def main(family: str) -> None:
         "n_frozen": len(frozen),
     }
     metrics_path = REPORTS / "metrics.json"
-    metrics_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    (out_dir / "metrics.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    metrics_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
+    (out_dir / "metrics.json").write_text(
+        json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     worst = worst_errors(frozen, matrix)
     worst.to_csv(out_dir / "worst_errors.csv", index=False)
     plots = save_plots(frozen, matrix, out_dir)

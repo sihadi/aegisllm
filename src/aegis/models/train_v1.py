@@ -125,6 +125,7 @@ def main() -> None:
         (OUT_DIR / "run.json").write_text(
             json.dumps({"run_id": run.info.run_id, "model_family": "v1"}, indent=2) + "\n",
             encoding="utf-8",
+            newline="\n",
         )
         log.info("v1 entraîné (run %s) -> %s", run.info.run_id, OUT_DIR)
 

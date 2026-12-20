@@ -46,7 +46,8 @@ def dvc_data_version(lock: Path = Path("dvc.lock")) -> str:
     """Hash SHA-256 (12 caractères) de dvc.lock : identifie la version exacte des données."""
     if not lock.exists():
         return "inconnu"
-    return hashlib.sha256(lock.read_bytes()).hexdigest()[:12]
+    # Fins de ligne normalisées : DVC écrit du CRLF sous Windows, Git stocke du LF.
+    return hashlib.sha256(lock.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
 
 
 def mandatory_tags(model_family: str, etape: str) -> dict[str, str]:

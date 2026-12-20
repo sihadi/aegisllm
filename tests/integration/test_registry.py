@@ -87,6 +87,8 @@ def test_promotion_refusal_and_rollback(local_mlflow: Path) -> None:
     assert v2 != v3
     assert registry.promote().promote
     assert _alias(client, "production") == v3
+    listed = {row["version"]: row["aliases"] for row in registry.list_versions()}
+    assert listed[v3] == ["production", "staging"]
     assert registry.rollback() == v1
     assert _alias(client, "production") == v1
 

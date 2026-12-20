@@ -23,7 +23,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-12 | Politiques | Obligatoire | E10 | `policies/service.py`, `api/routers/policies.py` | `tests/integration/test_policies.py` | à faire | |
 | EF-13 | Simulateur de politique | Obligatoire | E10 | `policies/simulator.py` | `tests/unit/test_simulator.py` | à faire | |
 | EF-14 | Applications protégées et clés API | Obligatoire | E10 | `api/routers/apps.py`, `api/security.py` | `tests/integration/test_api_keys.py` | à faire | |
-| EF-15 | Gestion des modèles | Obligatoire | E2, E7 | `models/registry.py`, `api/routers/models.py` | `tests/integration/test_registry.py` | à faire | |
+| EF-15 | Gestion des modèles | Obligatoire | E2, E7 | `models/registry.py`, `api/routers/models.py` | `tests/integration/test_registry.py` | en cours (registre et CLI faits ; route API en E10) | 26bcfc2 |
 | EF-16 | Surveillance | Obligatoire | E6, E9 | `monitoring/`, `api/routers/stats.py` | `tests/integration/test_stats.py`, tableaux de bord | à faire | |
 | EF-17 | Journal d'audit | Obligatoire | E4, E10 | `db/models.py` (`audit_log`), `api/routers/audit.py` | `tests/integration/test_audit.py` | à faire | |
 | EF-18 | Trust Report | Obligatoire | E13 | `scripts/trust_report.py`, `ui/pages/10_Trust.py` | `tests/unit/test_trust_report.py` | à faire | |
@@ -42,9 +42,9 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 
 | Exigence | Domaine | Cible | Étapes | Modules principaux | Preuve (test ou mesure) | Statut | Commits |
 |---|---|---|---|---|---|---|---|
-| ENF-01 | Performance | p95 garde d'entrée ≤ 100 ms (CPU) | E3, E7 | `guards/` | `tests/model/test_latency.py`, Prometheus | à faire | |
-| ENF-02 | Qualité du modèle | recall ≥ 90 % (jeu gelé) | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | à faire | |
-| ENF-03 | Qualité du modèle | faux blocages ≤ 2 % | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | à faire | |
+| ENF-01 | Performance | p95 garde d'entrée ≤ 100 ms (CPU) | E3, E7 | `guards/` | `tests/model/test_latency.py`, Prometheus | en cours (modèle seul : p95 ≈ 20 ms) | 26bcfc2 |
+| ENF-02 | Qualité du modèle | recall ≥ 90 % (jeu gelé) | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v1 (90,8 %) | 26bcfc2 |
+| ENF-03 | Qualité du modèle | faux blocages ≤ 2 % | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v1 (0 %) | 26bcfc2 |
 | ENF-04 | Sécurité du LLM | 0 fuite du canary | E11 | `redteam/` | Rapport Red Team, promptfoo | à faire | |
 | ENF-05 | Fiabilité | Mode de panne, jamais de 500 brut | E5 | `guards/decision.py`, `llm/ollama_client.py` | `tests/integration/test_failure_modes.py` | à faire | |
 | ENF-06 | Disponibilité | Health check + redémarrage auto | E8 | `docker-compose.yml` | `docker compose ps`, test de redémarrage | à faire | |
@@ -54,7 +54,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | ENF-10 | Sécurité des images | 0 critique Trivy | E8, E12 | `docker/` | Rapport Trivy | à faire | |
 | ENF-11 | Confidentialité | Troncature 500 car., masquage, purge 30 j | E4 | `db/repositories/decisions.py` | `tests/unit/test_storage_masking.py` | à faire | |
 | ENF-12 | Traçabilité | Version modèle/politique, app, user, date | E4 | `db/models.py` (`decisions`) | `tests/integration/test_decision_logging.py` | à faire | |
-| ENF-13 | Reproductibilité | `dvc repro`, graines, dépendances épinglées | E0, E1, E2, E13 | `dvc.yaml`, `params.yaml`, `uv.lock` | `dvc repro` en CI | en cours | 3e1c21a, ee4b65b |
+| ENF-13 | Reproductibilité | `dvc repro`, graines, dépendances épinglées | E0, E1, E2, E13 | `dvc.yaml`, `params.yaml`, `uv.lock` | `dvc repro` en CI | en cours | 3e1c21a, ee4b65b, 26bcfc2 |
 | ENF-14 | Qualité du code | Ruff, mypy, couverture ≥ 70 % | E0, E12 | `pyproject.toml`, pre-commit | Rapport de couverture, Ruff, mypy | en cours | |
 | ENF-15 | Portabilité | `docker compose up`, 16 Go, sans GPU | E8 | `docker-compose.yml`, `Makefile` | Procédure E8 sur machine propre | à faire | |
 | ENF-16 | Observabilité | Logs JSON, Prometheus, Langfuse | E4, E9 | `monitoring/logging.py`, `metrics.py`, `tracing.py` | `tests/unit/test_logging.py`, Grafana, Langfuse | à faire | |
@@ -67,7 +67,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 |---|---|---|---|
 | E0 | Initialisation du dépôt | terminé (CI GitHub à vérifier au premier push) | `etape-E0` |
 | E1 | Données et pipeline DVC | terminé | `etape-E1` |
-| E2 | Modèle de référence v1 et MLflow | à faire | |
+| E2 | Modèle de référence v1 et MLflow | terminé | `etape-E2` |
 | E3 | Gardes d'entrée et de sortie | à faire | |
 | E4 | Base de données, API et sécurité | à faire | |
 | E5 | Ollama et chat protégé | à faire | |
