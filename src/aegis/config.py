@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     rate_limit_chat: str = "30/minute"
     rate_limit_login: str = "5/minute"
     cors_origins: list[str] = Field(default_factory=lambda: ["https://localhost"])
+    max_request_bytes: int = 64 * 1024  # taille max d'une requête (section 12)
+    max_message_chars: int = 4000  # au-delà : 413
+
+    # Modèle de la garde d'entrée
+    model_source: str = "registry"  # registry (alias production) ou file
+    model_path: str = "models/v1/model.joblib"  # utilisé si model_source=file ou en secours
+    model_reload_seconds: int = 60  # vérification de l'alias production (section 9.3)
 
     # LLM
     ollama_url: str = "http://ollama:11434"

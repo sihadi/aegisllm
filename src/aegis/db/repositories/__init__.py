@@ -1,0 +1,175 @@
+"""Accès aux données : fonctions simples au-dessus des modèles SQLAlchemy.
+
+Les routes de l'API n'écrivent jamais directement dans `decisions` ni `audit_log` : elles passent
+par `record_decision` et `write_audit`, qui appliquent le masquage, la troncature et l'ajout seul.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from aegis.db import models
+from aegis.guards.pii import find_pii, mask
+from aegis.policies import schemas
+
+EXCERPT_MAX = 500  # ENF-11
+RETENTION_DAYS = 30  # ENF-11
+
+
+# --------------------------------------------------------------------------- utilisateurs
+def get_user_by_username(session: Session, username: str) -> models.User | None:
+    return session.scalar(select(models.User).where(models.User.username == username))
+
+
+def get_user(session: Session, user_id: uuid.UUID) -> models.User | None:
+    return session.get(models.User, user_id)
+
+
+# --------------------------------------------------------------------------- politiques
+def policy_to_schema(row: models.Policy) -> schemas.Policy:
+    return schemas.Policy(
+        name=row.name,
+        version=row.version,
+        mode=schemas.PolicyMode(row.mode),
+        fail_mode=schemas.FailMode(row.fail_mode),
+        sanitize_threshold=row.sanitize_threshold,
+        block_threshold=row.block_threshold,
+        protections=schemas.Protections(**row.protections),
+    )
+
+
+def policy_from_schema(policy: schemas.Policy, is_active: bool = True) -> models.Policy:
+    return models.Policy(
+        name=policy.name,
+        version=policy.version,
+        mode=policy.mode.value,
+        fail_mode=policy.fail_mode.value,
+        sanitize_threshold=policy.sanitize_threshold,
+        block_threshold=policy.block_threshold,
+        protections=policy.protections.model_dump(),
+        is_active=is_active,
+    )
+
+
+def get_application(session: Session, name: str) -> models.Application | None:
+    return session.scalar(select(models.Application).where(models.Application.name == name))
+
+
+def demo_application(session: Session) -> models.Application | None:
+    return session.scalar(select(models.Application).where(models.Application.is_demo.is_(True)))
+
+
+def application_policy(session: Session, app: models.Application) -> schemas.Policy:
+    row = session.get(models.Policy, app.policy_id)
+    if row is None:  # contrainte de clé étrangère : ne devrait pas arriver
+        raise LookupError(f"politique introuvable pour {app.name}")
+    return policy_to_schema(row)
+
+
+# --------------------------------------------------------------------------- décisions
+def safe_excerpt(message: str) -> str:
+    """Masquage des données personnelles (regex + noms par règles) puis troncature à 500."""
+    masked = mask(message, find_pii(message))
+    return masked if len(masked) <= EXCERPT_MAX else masked[: EXCERPT_MAX - 1] + "…"
+
+
+def record_decision(
+    session: Session,
+    *,
+    message: str,
+    application_id: uuid.UUID,
+    user_id: uuid.UUID | None,
+    scores: dict[str, float],
+    triggered_rules: list[dict[str, Any]],
+    input_decision: str,
+    model_version: str | None,
+    policy_version: str,
+    latency_ms: float,
+    endpoint: str,
+    conversation_id: uuid.UUID | None = None,
+    output_decision: str | None = None,
+    language: str | None = None,
+    degraded: bool = False,
+) -> models.Decision:
+    row = models.Decision(
+        conversation_id=conversation_id,
+        user_id=user_id,
+        application_id=application_id,
+        message_excerpt=safe_excerpt(message),
+        scores={k: round(float(v), 4) for k, v in scores.items()},
+        triggered_rules=[
+            {**r, "passage": safe_excerpt(str(r.get("passage", "")))[:120]} for r in triggered_rules
+        ],
+        input_decision=input_decision,
+        output_decision=output_decision,
+        model_version=model_version,
+        policy_version=policy_version,
+        latency_ms=round(latency_ms, 2),
+        language=language,
+        endpoint=endpoint,
+        degraded=degraded,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def purge_old_decisions(session: Session, days: int = RETENTION_DAYS) -> int:
+    """Supprime les décisions de plus de `days` jours (tâche planifiée, ENF-11)."""
+    limit = datetime.now(UTC) - timedelta(days=days)
+    result = session.execute(delete(models.Decision).where(models.Decision.created_at < limit))
+    return int(result.rowcount or 0)  # type: ignore[attr-defined]
+
+
+# --------------------------------------------------------------------------- audit
+def write_audit(
+    session: Session,
+    *,
+    actor_id: uuid.UUID | None,
+    action: str,
+    target_type: str,
+    target_id: str | None = None,
+    before: dict[str, Any] | None = None,
+    after: dict[str, Any] | None = None,
+) -> models.AuditLog:
+    row = models.AuditLog(
+        actor_id=actor_id,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        before=before,
+        after=after,
+    )
+    session.add(row)
+    session.flush()
+    return row
+
+
+def list_audit(
+    session: Session,
+    *,
+    action: str | None = None,
+    actor_id: uuid.UUID | None = None,
+    target_type: str | None = None,
+    since: datetime | None = None,
+    until: datetime | None = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[models.AuditLog]:
+    q = select(models.AuditLog).order_by(models.AuditLog.created_at.desc())
+    if action:
+        q = q.where(models.AuditLog.action == action)
+    if actor_id:
+        q = q.where(models.AuditLog.actor_id == actor_id)
+    if target_type:
+        q = q.where(models.AuditLog.target_type == target_type)
+    if since:
+        q = q.where(models.AuditLog.created_at >= since)
+    if until:
+        q = q.where(models.AuditLog.created_at <= until)
+    return list(session.scalars(q.limit(limit).offset(offset)))

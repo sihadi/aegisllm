@@ -34,3 +34,4 @@ mlruns/
 .vscode/
 /data/external
 !/reports/guard_latency.json
+/data/demo
