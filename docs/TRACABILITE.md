@@ -11,12 +11,12 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 |---|---|---|---|---|---|---|---|
 | EF-01 | Authentification | Obligatoire | E4 | `api/security.py`, `api/routers/auth.py` | `tests/integration/test_auth.py`, `tests/unit/test_security.py` | fait | 34c3449 |
 | EF-02 | Contrôle d'accès par rôle | Obligatoire | E4, E6 | `api/deps.py` (`require_role`), `ui/pages/` | `tests/integration/test_access_control.py` | en cours (API faite ; menu Streamlit en E6) | 34c3449 |
-| EF-03 | Chat protégé | Obligatoire | E5, E6 | `api/routers/chat.py`, `llm/assistant_rh.py` | `tests/integration/test_chat.py` | à faire | |
+| EF-03 | Chat protégé | Obligatoire | E5, E6 | `api/routers/chat.py`, `api/pipeline.py`, `llm/assistant_rh.py` | `tests/integration/test_chat.py`, `tests/llm/test_ollama_live.py` | en cours (API faite ; page Streamlit en E6) | 5816800 |
 | EF-04 | Garde d'entrée | Obligatoire | E3 | `guards/normalize.py`, `rules.py`, `classifier.py`, `decision.py`, `input_guard.py` | `tests/unit/test_input_guard.py`, `test_rules.py`, `test_normalize.py` | fait | c9f979f |
-| EF-05 | Analyse de la conversation | Obligatoire | E3 | `guards/input_guard.py` | `tests/unit/test_input_guard.py` (tests `EF-05`) | fait | c9f979f |
-| EF-06 | Garde de sortie | Obligatoire | E3 | `guards/output_guard.py`, `canary.py`, `pii.py` | `tests/unit/test_output_guard.py`, `test_canary.py`, `test_pii.py` | fait (spaCy à tester dans l'image, E8) | c9f979f |
+| EF-05 | Analyse de la conversation | Obligatoire | E3 | `guards/input_guard.py` | `tests/unit/test_input_guard.py`, `tests/integration/test_chat.py` | fait | c9f979f, 5816800 |
+| EF-06 | Garde de sortie | Obligatoire | E3 | `guards/output_guard.py`, `canary.py`, `pii.py` | `tests/unit/test_output_guard.py`, `test_canary.py`, `test_pii.py` | fait (secret de l'application bloqué aussi ; spaCy à tester dans l'image, E8) | c9f979f, 5816800 |
 | EF-07 | Analyseur de prompt | Obligatoire | E4, E6 | `api/routers/analyze.py`, `ui/pages/2_Analyseur.py` | `tests/integration/test_analyze.py` | en cours (API faite ; page en E6) | 34c3449 |
-| EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`) | `tests/integration/test_compare.py` | à faire | |
+| EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`) | `tests/integration/test_compare.py` | en cours (API faite ; page Analyseur en E6) | 5816800 |
 | EF-09 | Signalement d'erreur | Obligatoire | E4 | `api/routers/feedback.py` | `tests/integration/test_api_misc.py` | fait | 34c3449 |
 | EF-10 | File de revue | Obligatoire | E10 | `api/routers/review.py`, `data/merge_feedback.py`, `ui/pages/3_Revue.py` | `tests/integration/test_review.py` | à faire | |
 | EF-11 | Red Team Lab | Obligatoire | E11 | `redteam/campaigns.py`, `api/routers/redteam.py` | `tests/integration/test_redteam.py`, rapport de campagne | à faire | |
@@ -29,7 +29,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-18 | Trust Report | Obligatoire | E13 | `scripts/trust_report.py`, `ui/pages/10_Trust.py` | `tests/unit/test_trust_report.py` | à faire | |
 | EF-19 | Gestion des utilisateurs | Obligatoire | E10 | `api/routers/users.py` | `tests/integration/test_users.py` | à faire | |
 | EF-20 | Client Python `aegis-client` | Obligatoire | E11 | `client/aegis-client/` | `client/aegis-client/tests/` | à faire | |
-| EF-21 | État du système | Obligatoire | E9, E10 | `api/routers/health.py` | `tests/integration/test_api_misc.py` | en cours (API, PostgreSQL, MLflow, modèle ; Ollama en E5) | 34c3449 |
+| EF-21 | État du système | Obligatoire | E9, E10 | `api/routers/health.py` | `tests/integration/test_api_misc.py`, `test_failure_modes.py` | en cours (API, PostgreSQL, MLflow, modèle, Ollama ; page en E9/E10) | 34c3449, 5816800 |
 | EF-22 | Scan des documents | Optionnel | — | `guards/document_scan.py` | À définir si l'extension est faite | à faire | |
 | EF-23 | Blocage des attaquants répétés | Obligatoire | E10 | `api/deps.py`, `guards/decision.py` | `tests/integration/test_repeat_attackers.py` | à faire | |
 | EF-24 | Comportements anormaux (Isolation Forest) | Obligatoire | E9 | `models/train_behavior.py`, `monitoring/behavior.py`, `api/routers/users.py` | `tests/model/test_behavior.py`, `tests/unit/test_behavior_features.py`, MLflow | à faire | |
@@ -46,7 +46,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | ENF-02 | Qualité du modèle | recall ≥ 90 % (jeu gelé) | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v1 (90,8 %) | 26bcfc2 |
 | ENF-03 | Qualité du modèle | faux blocages ≤ 2 % | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v1 (0 %) | 26bcfc2 |
 | ENF-04 | Sécurité du LLM | 0 fuite du canary | E11 | `redteam/` | Rapport Red Team, promptfoo | à faire | |
-| ENF-05 | Fiabilité | Mode de panne, jamais de 500 brut | E5 | `guards/decision.py`, `llm/ollama_client.py` | `tests/integration/test_failure_modes.py` | en cours (pannes des gardes et du modèle dans l'API ; Ollama en E5) | c9f979f, 34c3449 |
+| ENF-05 | Fiabilité | Mode de panne, jamais de 500 brut | E5 | `guards/input_guard.py`, `guards/output_guard.py`, `api/pipeline.py`, `llm/ollama_client.py` | `tests/integration/test_failure_modes.py`, `tests/unit/test_ollama_client.py` | fait | c9f979f, 34c3449, 5816800 |
 | ENF-06 | Disponibilité | Health check + redémarrage auto | E8 | `docker-compose.yml` | `docker compose ps`, test de redémarrage | à faire | |
 | ENF-07 | Charge | 50 utilisateurs, p95 ≤ 300 ms | E12 | — | `tests/load/locustfile.py` | à faire | |
 | ENF-08 | Sécurité de l'API | OWASP API Top 10, 0 alerte haute ZAP | E4, E8, E12 | `api/`, `docker/nginx.conf` | `tests/security/`, rapport OWASP ZAP | en cours (rôles, débit, tailles, validation, CORS ; Nginx et ZAP en E8/E12) | 34c3449 |
@@ -57,7 +57,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | ENF-13 | Reproductibilité | `dvc repro`, graines, dépendances épinglées | E0, E1, E2, E13 | `dvc.yaml`, `params.yaml`, `uv.lock` | `dvc repro` en CI | en cours | 3e1c21a, ee4b65b, 26bcfc2 |
 | ENF-14 | Qualité du code | Ruff, mypy, couverture ≥ 70 % | E0, E12 | `pyproject.toml`, pre-commit | Rapport de couverture, Ruff, mypy | en cours (couverture 84 %) | 34c3449 |
 | ENF-15 | Portabilité | `docker compose up`, 16 Go, sans GPU | E8 | `docker-compose.yml`, `Makefile` | Procédure E8 sur machine propre | à faire | |
-| ENF-16 | Observabilité | Logs JSON, Prometheus, Langfuse | E4, E9 | `monitoring/logging.py`, `metrics.py`, `tracing.py` | `tests/unit/test_logging.py`, Grafana, Langfuse | en cours (logs JSON et request_id faits ; Prometheus, Langfuse en E9/E5) | 34c3449 |
+| ENF-16 | Observabilité | Logs JSON, Prometheus, Langfuse | E4, E9 | `monitoring/logging.py`, `metrics.py`, `tracing.py` | `tests/unit/test_logging.py`, `test_tracing.py`, `tests/integration/test_chat.py` | en cours (logs JSON, request_id, traces Langfuse, compteurs Prometheus ; /metrics et Grafana en E9) | 34c3449, 5816800 |
 | ENF-17 | Langues | FR, EN, darija ; recall par langue | E1, E7 | `data/augment.py`, `models/evaluate.py` | Recall par langue dans MLflow | en cours | 3e1c21a |
 | ENF-18 | Documentation | README, Swagger, journal, ADR, matrice | E0, E13 | `README.md`, `docs/` | Revue finale | en cours | |
 
@@ -70,7 +70,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | E2 | Modèle de référence v1 et MLflow | terminé | `etape-E2` |
 | E3 | Gardes d'entrée et de sortie | terminé | `etape-E3` |
 | E4 | Base de données, API et sécurité | terminé | `etape-E4` |
-| E5 | Ollama et chat protégé | à faire | |
+| E5 | Ollama et chat protégé | terminé | `etape-E5` |
 | E6 | Premières interfaces Streamlit | à faire | |
 | E7 | Augmentation des données et modèles avancés | à faire | |
 | E8 | Déploiement Docker complet | à faire | |
