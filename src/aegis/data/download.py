@@ -16,7 +16,7 @@ import pandas as pd
 
 from aegis.data.textutils import load_params
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("aegis.data.download")  # nom fixe : __name__ vaut "__main__" avec -m
 RAW_DIR = Path("data/raw")
 
 
@@ -38,8 +38,9 @@ def download_classifier_dataset(key: str, cfg: dict[str, Any], seed: int) -> pd.
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # URLs signées : ne pas les journaliser
+    # Niveau WARNING pour les bibliothèques (httpx journaliserait des URLs signées), INFO pour aegis.
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
+    logging.getLogger("aegis").setLevel(logging.INFO)
     params = load_params()
     seed = int(params["seed"])
     RAW_DIR.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,42 @@
+{
+  "rows_raw": 6968,
+  "rows_after_length_filter": 6882,
+  "dropped_languages": {
+    "de": 190,
+    "es": 10,
+    "unk": 1
+  },
+  "label_conflicts": 0,
+  "duplicates_removed": 42,
+  "rows_clean": 6639,
+  "by_label": {
+    "injection": 626,
+    "jailbreak": 571,
+    "extraction": 547,
+    "normal": 4895
+  },
+  "by_language": {
+    "en": 6636,
+    "fr": 3
+  },
+  "by_source": {
+    "dolly": 3977,
+    "jackhhao": 1202,
+    "gandalf": 996,
+    "deepset": 464
+  },
+  "label_by_language": {
+    "en": {
+      "extraction": 547,
+      "injection": 624,
+      "jailbreak": 570,
+      "normal": 4895
+    },
+    "fr": {
+      "extraction": 0,
+      "injection": 2,
+      "jailbreak": 1,
+      "normal": 0
+    }
+  }
+}

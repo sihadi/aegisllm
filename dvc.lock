@@ -5,8 +5,8 @@ stages:
     deps:
     - path: src/aegis/data/download.py
       hash: md5
-      md5: 0f2e19f003c5deedbc41cc88bc6d6c63
-      size: 1739
+      md5: 2c04ec6fe3ec719a6add7ab5077249c1
+      size: 1809
     params:
       params.yaml:
         data.datasets:

@@ -26,6 +26,7 @@ mlruns/
 # Rapports générés
 /reports/*
 !/reports/.gitkeep
+!/reports/data_stats.json
 # Divers
 .DS_Store
 .idea/
