@@ -135,3 +135,33 @@ Langues : en 6 636, fr 3, ar 0. Le français et le darija viendront de l'augment
 **sha256 `e16a08c02b54b4aca8bf0b47858a3cd70e2900f5e24a4c0719cf65dd6e2841d2`** (md5 DVC `be98cd8af4fd58fca0c6361d94ca6e40`).
 
 **Exigences couvertes :** ENF-13 (reproductibilité des données), ENF-17 (préparation : détection de langue).
+
+**Vérification :**
+- `dvc repro --force --no-run-cache` dans un clone neuf : les 3 étapes se relancent réellement et
+  les 9 fichiers produits sont identiques octet par octet à ceux de l'original.
+- `dvc push` (11 fichiers vers MinIO), puis `dvc pull` dans un autre clone neuf : 9 fichiers identiques.
+- `uv run pytest tests/data` : 13 tests passent (schéma, aucun doublon, aucune fuite entre
+  train / val / test / gelé, jeu gelé sans variante augmentée, 4 classes présentes).
+- `uv run pytest tests/unit` : 28 tests passent ; Ruff et mypy sans erreur.
+- `docker compose ps` : PostgreSQL et MinIO `healthy`, `minio-init` terminé (code 0, buckets créés),
+  MLflow `healthy` ; `curl http://localhost:5000/health` renvoie `OK`.
+
+**Difficultés et limites :**
+- Les images officielles `minio/minio` et `minio/mc` ne sont plus publiées sur Docker Hub (et
+  quay.io demande une authentification) : remplacées par `pgsty/minio`, figée par digest (ADR 0002).
+- ai4privacy interdit la redistribution : retiré du pipeline, PII de test générées avec Faker (ADR 0002).
+- Détection de langue : les premières listes de mots classaient de l'anglais court en italien ou en
+  néerlandais et l'allemand « du » en français ; listes réécrites et cas ajoutés aux tests.
+- Un premier `dvc repro` dans le clone n'avait en réalité rien relancé (PATH invalide, code 127) :
+  détecté grâce aux dates de modification identiques, puis relancé correctement.
+- Le hook pre-commit n'avait pas été installé : le commit `ee4b65b` est passé sans contrôle. Hook
+  installé, défauts corrigés dans `57e3f74`. Smart App Control bloquait aussi les lanceurs `.exe`
+  des hooks : ils passent par `uv run` (ADR 0001).
+- Disque très sollicité par un autre projet Docker du poste : PostgreSQL a mis environ 7 minutes à
+  démarrer, la construction de l'image MLflow plus d'une heure (fin en « context deadline exceeded »
+  alors que l'image était bien créée) et MLflow environ 25 minutes à ouvrir son port. Aucun impact
+  sur les résultats, seulement sur les délais.
+- Le jeu de données est presque entièrement en anglais (3 textes en français, aucun en arabe) :
+  ENF-17 dépendra de l'augmentation prévue en E7.
+
+**Commits :** `3e1c21a`, `ee4b65b`, `57e3f74` et le commit de clôture ; tag `etape-E1`.

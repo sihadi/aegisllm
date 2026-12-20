@@ -54,11 +54,11 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | ENF-10 | Sécurité des images | 0 critique Trivy | E8, E12 | `docker/` | Rapport Trivy | à faire | |
 | ENF-11 | Confidentialité | Troncature 500 car., masquage, purge 30 j | E4 | `db/repositories/decisions.py` | `tests/unit/test_storage_masking.py` | à faire | |
 | ENF-12 | Traçabilité | Version modèle/politique, app, user, date | E4 | `db/models.py` (`decisions`) | `tests/integration/test_decision_logging.py` | à faire | |
-| ENF-13 | Reproductibilité | `dvc repro`, graines, dépendances épinglées | E0, E1, E2, E13 | `dvc.yaml`, `params.yaml`, `uv.lock` | `dvc repro` en CI | en cours | |
+| ENF-13 | Reproductibilité | `dvc repro`, graines, dépendances épinglées | E0, E1, E2, E13 | `dvc.yaml`, `params.yaml`, `uv.lock` | `dvc repro` en CI | en cours | 3e1c21a, ee4b65b |
 | ENF-14 | Qualité du code | Ruff, mypy, couverture ≥ 70 % | E0, E12 | `pyproject.toml`, pre-commit | Rapport de couverture, Ruff, mypy | en cours | |
 | ENF-15 | Portabilité | `docker compose up`, 16 Go, sans GPU | E8 | `docker-compose.yml`, `Makefile` | Procédure E8 sur machine propre | à faire | |
 | ENF-16 | Observabilité | Logs JSON, Prometheus, Langfuse | E4, E9 | `monitoring/logging.py`, `metrics.py`, `tracing.py` | `tests/unit/test_logging.py`, Grafana, Langfuse | à faire | |
-| ENF-17 | Langues | FR, EN, darija ; recall par langue | E1, E7 | `data/augment.py`, `models/evaluate.py` | Recall par langue dans MLflow | à faire | |
+| ENF-17 | Langues | FR, EN, darija ; recall par langue | E1, E7 | `data/augment.py`, `models/evaluate.py` | Recall par langue dans MLflow | en cours | 3e1c21a |
 | ENF-18 | Documentation | README, Swagger, journal, ADR, matrice | E0, E13 | `README.md`, `docs/` | Revue finale | en cours | |
 
 ## Avancement des étapes
@@ -66,7 +66,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | Étape | Intitulé | Statut | Tag |
 |---|---|---|---|
 | E0 | Initialisation du dépôt | terminé (CI GitHub à vérifier au premier push) | `etape-E0` |
-| E1 | Données et pipeline DVC | à faire | |
+| E1 | Données et pipeline DVC | terminé | `etape-E1` |
 | E2 | Modèle de référence v1 et MLflow | à faire | |
 | E3 | Gardes d'entrée et de sortie | à faire | |
 | E4 | Base de données, API et sécurité | à faire | |
