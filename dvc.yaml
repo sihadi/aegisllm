@@ -1,0 +1,44 @@
+# Pipeline DVC (section 8.3). `dvc repro` reconstruit les données (et plus tard les modèles).
+# data/frozen_test.parquet n'est PAS une sortie du pipeline : il est créé une seule fois
+# (python -m aegis.data.freeze) puis suivi par `dvc add`, pour ne jamais être régénéré.
+stages:
+  download:
+    cmd: python -m aegis.data.download
+    deps:
+      - src/aegis/data/download.py
+    params:
+      - seed
+      - data.datasets
+    outs:
+      - data/raw
+
+  clean:
+    cmd: python -m aegis.data.clean
+    deps:
+      - src/aegis/data/clean.py
+      - src/aegis/data/schemas.py
+      - src/aegis/data/textutils.py
+      - data/raw
+    params:
+      - data.text_min_len
+      - data.text_max_len
+      - data.languages
+    outs:
+      - data/interim/clean.parquet
+    metrics:
+      - reports/data_stats.json:
+          cache: false
+
+  split:
+    cmd: python -m aegis.data.split data/interim/clean.parquet
+    deps:
+      - src/aegis/data/split.py
+      - src/aegis/data/schemas.py
+      - data/interim/clean.parquet
+      - data/frozen_test.parquet
+    params:
+      - seed
+      - split.val_frac
+      - split.test_frac
+    outs:
+      - data/processed

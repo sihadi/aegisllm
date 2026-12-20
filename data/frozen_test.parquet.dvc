@@ -1,0 +1,5 @@
+outs:
+- md5: be98cd8af4fd58fca0c6361d94ca6e40
+  size: 236534
+  hash: md5
+  path: frozen_test.parquet

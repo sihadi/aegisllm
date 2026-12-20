@@ -1,0 +1,9 @@
+# Développement uniquement : publie les ports sur 127.0.0.1 pour DVC, MLflow et les tests locaux.
+# En production (E8), seul nginx publie 80/443 : lancer avec `docker compose -f docker-compose.yml up`.
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+  minio:
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+  mlflow:
+    ports: ["127.0.0.1:5000:5000"]

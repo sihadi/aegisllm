@@ -1,0 +1,103 @@
+schema: '2.0'
+stages:
+  download:
+    cmd: python -m aegis.data.download
+    deps:
+    - path: src/aegis/data/download.py
+      hash: md5
+      md5: 0f2e19f003c5deedbc41cc88bc6d6c63
+      size: 1739
+    params:
+      params.yaml:
+        data.datasets:
+          deepset:
+            hf_name: deepset/prompt-injections
+            text_col: text
+            label_col: label
+          gandalf:
+            hf_name: Lakera/gandalf_ignore_instructions
+            text_col: text
+            label_col:
+          jackhhao:
+            hf_name: jackhhao/jailbreak-classification
+            text_col: prompt
+            label_col: type
+          dolly:
+            hf_name: databricks/databricks-dolly-15k
+            text_col: instruction
+            label_col:
+            max_rows: 4000
+        seed: 42
+    outs:
+    - path: data/raw
+      hash: md5
+      md5: 199d0d5807fcb2317b22e9998b494057.dir
+      size: 5184397
+      nfiles: 4
+  clean:
+    cmd: python -m aegis.data.clean
+    deps:
+    - path: data/raw
+      hash: md5
+      md5: 199d0d5807fcb2317b22e9998b494057.dir
+      size: 5184397
+      nfiles: 4
+    - path: src/aegis/data/clean.py
+      hash: md5
+      md5: d99c50c20571521f58aa3414d797142c
+      size: 4606
+    - path: src/aegis/data/schemas.py
+      hash: md5
+      md5: fb314f1f3da3b97eddabdcb255693928
+      size: 1054
+    - path: src/aegis/data/textutils.py
+      hash: md5
+      md5: afb292d453e393fa3afbaf9a112d9a6d
+      size: 5636
+    params:
+      params.yaml:
+        data.languages:
+        - en
+        - fr
+        - ar
+        data.text_max_len: 4000
+        data.text_min_len: 3
+    outs:
+    - path: data/interim/clean.parquet
+      hash: md5
+      md5: 9888cd0185fd766f3e705ee3250a055b
+      size: 1528558
+    - path: reports/data_stats.json
+      hash: md5
+      md5: cbe670bd01dde904cc605e417d34f298
+      size: 752
+  split:
+    cmd: python -m aegis.data.split data/interim/clean.parquet
+    deps:
+    - path: data/frozen_test.parquet
+      hash: md5
+      md5: be98cd8af4fd58fca0c6361d94ca6e40
+      size: 236534
+    - path: data/interim/clean.parquet
+      hash: md5
+      md5: 9888cd0185fd766f3e705ee3250a055b
+      size: 1528558
+    - path: src/aegis/data/schemas.py
+      hash: md5
+      md5: fb314f1f3da3b97eddabdcb255693928
+      size: 1054
+    - path: src/aegis/data/split.py
+      hash: md5
+      md5: df62cf369378379f69479ed3252445f1
+      size: 3416
+    params:
+      params.yaml:
+        seed: 42
+        split.test_frac: 0.15
+        split.val_frac: 0.15
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: 407b2093f060ab578b132510b9047318.dir
+      size: 1323744
+      nfiles: 3
