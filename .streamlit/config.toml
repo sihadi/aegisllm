@@ -1,0 +1,9 @@
+# Configuration de l'interface (lue depuis la racine du dépôt : streamlit run ui/streamlit_app.py).
+[client]
+toolbarMode = "minimal"   # pas de bouton « Deploy » ni d'options de développement
+
+[browser]
+gatherUsageStats = false  # aucune télémétrie envoyée
+
+[theme]
+primaryColor = "#2563eb"  # bleu du logo ; texte blanc lisible sur les boutons principaux

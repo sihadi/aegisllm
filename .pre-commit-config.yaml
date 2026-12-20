@@ -43,7 +43,7 @@ repos:
         language: system
         types: [python]
       - id: mypy
-        name: mypy (src/)
+        name: mypy (src/, api/, ui/)
         entry: uv run mypy
         language: system
         types: [python]

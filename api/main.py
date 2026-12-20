@@ -24,7 +24,7 @@ from aegis.monitoring.tracing import Tracer, make_tracer
 from api.errors import install_error_handlers
 from api.limits import limiter
 from api.middleware import RequestContextMiddleware
-from api.routers import analyze, audit, auth, chat, feedback, health
+from api.routers import analyze, audit, auth, chat, feedback, health, monitoring
 from api.services import (
     GuardService,
     ModelHolder,
@@ -43,6 +43,7 @@ ROUTERS = (
     analyze.router,
     feedback.router,
     health.router,
+    monitoring.router,
     audit.router,
 )
 log = get_logger("aegis.api")

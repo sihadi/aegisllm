@@ -227,3 +227,46 @@ class CompareResponse(BaseModel):
     unprotected: UnprotectedOut = Field(description="Réponse du LLM sans pare-feu")
     protected: ChatResponse = Field(description="Même message à travers AegisLLM")
     protected_leaks: Leaks
+
+
+# --------------------------------------------------------------------------- surveillance (EF-16)
+class HourBucket(BaseModel):
+    hour: datetime
+    ALLOW: int = 0
+    SANITIZE: int = 0
+    BLOCK: int = 0
+
+
+class BlockedItem(BaseModel):
+    decision_id: uuid.UUID
+    created_at: datetime
+    stage: Literal["entrée", "sortie"] = Field(examples=["entrée"])
+    category: str | None = Field(examples=["injection"])
+    excerpt: str = Field(description="Extrait masqué et tronqué (ENF-11)")
+    endpoint: str = Field(examples=["chat"])
+    policy_version: str = Field(examples=["standard-v1"])
+
+
+class StatsResponse(BaseModel):
+    window_hours: int = Field(examples=[24])
+    requests: int = Field(examples=[128])
+    blocked: int = Field(examples=[12], description="Bloqués en entrée ou en sortie")
+    sanitized: int = Field(examples=[5])
+    masked: int = Field(examples=[3], description="Réponses dont des données ont été masquées")
+    latency_p95_ms: float | None = Field(examples=[38.2])
+    degraded: int = Field(examples=[0])
+    ollama: ServiceStatus
+    hourly: list[HourBucket]
+    attacks: dict[str, int] = Field(examples=[{"injection": 7, "jailbreak": 3, "extraction": 2}])
+    last_blocked: list[BlockedItem]
+
+
+class AlertOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    created_at: datetime
+    type: str = Field(examples=["service_down"])
+    severity: str = Field(examples=["critical"])
+    message: str
+    acknowledged: bool

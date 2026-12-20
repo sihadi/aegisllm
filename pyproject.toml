@@ -75,6 +75,7 @@ packages = ["src/aegis"]
 line-length = 100
 target-version = "py311"
 extend-exclude = ["migrations/versions", "client/aegis-client/build"]
+src = ["src", ".", "ui"]  # modules de l'interface (lancée depuis ui/) : imports internes
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
@@ -90,8 +91,8 @@ ignore = [
 # ---------------------------------------------------------------- mypy
 [tool.mypy]
 python_version = "3.11"
-mypy_path = "src"
-packages = ["aegis"]
+mypy_path = ["src", "ui"]
+files = ["src", "api", "ui"]  # package, API et interface (les tests ne sont pas vérifiés)
 strict = false
 warn_unused_ignores = true
 warn_redundant_casts = true
@@ -101,7 +102,7 @@ plugins = ["pydantic.mypy"]
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]
-pythonpath = ["src", "."]
+pythonpath = ["src", ".", "ui"]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
