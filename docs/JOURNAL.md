@@ -379,3 +379,102 @@ Préparent EF-07 (explication), EF-12 (schéma de politique, mode observation).
   mais équivalent.
 
 **Commits :** voir `git log etape-E2..etape-E3` ; tag `etape-E3`.
+
+---
+
+## E4 — Base de données, API et sécurité (2026-12-20)
+
+**Objectif :** une API sécurisée et tracée, encore sans LLM.
+
+**Réalisé :**
+- `src/aegis/db/models.py` : les 12 tables de la section 7 (UUID, `created_at`), garde-fou ORM
+  « ajout seulement » sur `decisions` et `audit_log` ; `db/session.py` ; `db/repositories` (masquage
+  et troncature des extraits, écriture de l'audit, purge à 30 jours, conversion des politiques).
+- Alembic : `alembic.ini`, `migrations/env.py` (URL lue dans `.env`), migration initiale avec triggers
+  PostgreSQL qui interdisent la modification des décisions et de l'audit.
+- `scripts/seed_demo.py` : 3 comptes (admin, analyste, employé ; mots de passe lus dans `.env`),
+  l'application « Assistant RH », les politiques Stricte (0,35 / 0,60), Standard (0,50 / 0,80) et
+  Souple (0,65 / 0,90, `fail_open`), 25 salariés fictifs d'Atlas SA (Faker) et un secret fictif tiré
+  au hasard, hors Git (`data/demo/atlas_sa.json`).
+- `api/` : `security.py` (bcrypt coût 12, JWT HS256 30 min avec sub/role/exp/jti, clés `ak_live_`
+  hachées en SHA-256), `deps.py` (principal JWT ou clé API, `require_role`, refus par défaut),
+  `errors.py` (format unique, aucun détail interne), `middleware.py` (request_id, 64 Ko maximum,
+  log JSON de chaque requête), `limits.py` (slowapi), `services.py` (modèle production rechargé à
+  chaud), `schemas.py` (exemples Swagger), `main.py`.
+- Routes `/api/v1` : `POST /auth/token`, `GET /auth/me`, `POST /analyze`, `POST /feedback`,
+  `GET /health`, `GET /health/details`, `GET /audit`, `GET /audit/export`.
+- `src/aegis/monitoring/logging.py` : logs JSON (structlog), champs sensibles retirés.
+- Tests : `test_access_control.py`, `test_auth.py`, `test_analyze.py`, `test_api_misc.py`
+  (intégration, base SQLite créée par les migrations), `test_security.py`, `test_logging.py`.
+- [ADR 0005](adr/0005-api-base-et-securite.md).
+
+**Explication :**
+*Comment fonctionne un JWT ?* Après une connexion réussie, l'API renvoie un jeton en trois parties
+(en-tête, contenu, signature). Le contenu dit qui est l'utilisateur (`sub`), son rôle (`role`), quand
+le jeton expire (`exp`, 30 minutes) et porte un identifiant unique (`jti`). La signature HMAC-SHA256
+est calculée avec une clé secrète d'au moins 32 octets, connue du seul serveur : si quelqu'un modifie
+le rôle dans le jeton, la signature ne correspond plus et la requête est refusée (401). Le serveur
+n'a pas besoin de garder de session : il vérifie la signature et l'expiration à chaque requête. Il
+n'accepte que l'algorithme HS256 (un jeton « alg: none » est refusé) et vérifie encore en base que
+le compte est actif, non bloqué, et que son rôle n'a pas changé.
+*Comment les rôles sont vérifiés ?* Chaque route déclare `Depends(require_role("analyst", "admin"))`
+(ou `public` pour la connexion et `/health`). Cette dépendance lit le jeton, charge l'utilisateur et
+renvoie 403 si son rôle n'est pas dans la liste. Le refus est la règle : un test parcourt toutes les
+routes et échoue si l'une d'elles n'a pas de déclaration, puis essaie chaque route avec chaque rôle.
+*Qu'est-ce qui est enregistré, et pourquoi ?* Chaque analyse crée une ligne `decisions` : l'extrait du
+message masqué (données personnelles remplacées) et tronqué à 500 caractères, les scores, les règles,
+la décision, les versions du modèle et de la politique, l'application, l'utilisateur, la latence et
+la langue. C'est ce qui permet d'expliquer après coup une décision, de mesurer les faux blocages et
+de rejouer une politique (simulateur, E10), sans garder de données personnelles en clair ; les
+lignes sont supprimées après 30 jours. Les connexions (réussies ou non) et les actions
+d'administration vont dans `audit_log`. Les deux tables sont en ajout seulement : on ne peut pas
+effacer une trace. Les logs JSON ne contiennent jamais de mot de passe, de jeton ni de message.
+
+**Décisions :** [ADR 0005](adr/0005-api-base-et-securite.md) — connexion en JSON ; ajout seulement dans
+l'ORM et par triggers PostgreSQL ; tests sur SQLite avec les vraies migrations ; liste des routeurs
+pour le test d'accès ; limitation par IP sur la connexion ; corps lu et limité avant FastAPI ;
+avis de l'utilisateur dans `comment` ; sonde légère de l'alias production.
+
+**Exigences couvertes :** EF-01, EF-02, EF-07, EF-09, EF-17, ENF-11, ENF-12, ENF-16 (logs et
+request_id ; Prometheus et Langfuse plus tard). Préparent EF-10 (file de revue alimentée), EF-14
+(clés API), EF-15 (rechargement à chaud), EF-21 (`/health/details`), ENF-05 et ENF-08.
+
+**Vérification :**
+- **Swagger** (`/docs`) : les 8 routes, avec exemples de requête et de réponse et les codes d'erreur
+  (test `test_swagger_lists_all_routes_with_examples`).
+- **Rôles** : `test_every_route_declares_its_access` (aucune route oubliée),
+  `test_forbidden_roles_get_403_and_anonymous_get_401` (chaque rôle non autorisé → 403, anonyme → 401).
+- **6ᵉ tentative de connexion en une minute → 429**, même avec le bon mot de passe ensuite
+  (`test_sixth_login_attempt_in_a_minute_returns_429`, et vérifié sur l'API réelle).
+- **Aucune trace Python** : une exception forcée renvoie un 500 générique avec `request_id`, sans
+  « Traceback », chemin de fichier ni message interne ; toutes les erreurs suivent le format unique.
+- **Chaque `/analyze` crée une ligne `decisions`** avec modèle et politique (test, puis vérifié dans
+  PostgreSQL : `BLOCK | v1@2 | standard-v1`, `ALLOW | v1@2 | standard-v1`…).
+- Migration : `upgrade` → `downgrade` → `upgrade` sur PostgreSQL, `alembic check` sans écart, trigger
+  testé (`UPDATE audit_log` refusé : « table audit_log en ajout seulement »). `seed_demo.py` relancé :
+  rien n'est créé en double.
+- Essai réel (uvicorn + PostgreSQL + modèle `production` v2 du registre) : attaque bloquée en 37 ms,
+  question normale autorisée en 8 ms, `/health/details` tout à `ok`, employé refusé sur `/analyze`.
+  Les 29 lignes de log contiennent toutes un `request_id` et aucun mot de passe, jeton ou message.
+- `uv run pytest` : 240 tests passent ; couverture totale 84 % (ENF-14 : ≥ 70 %) ; Ruff et mypy sans erreur.
+
+**Difficultés et limites :**
+- Le lanceur `alembic.exe` est bloqué par Smart App Control : les commandes passent par
+  `python -m alembic`.
+- FastAPI 0.168 ne présente plus les routes incluses dans `app.routes` : le test d'accès parcourt la
+  liste explicite `api.main.ROUTERS`.
+- Une première version du contrôle de taille levait une exception pendant la lecture du corps ;
+  FastAPI la transformait en 400. Le middleware lit maintenant le corps lui-même (borné à 64 Ko).
+- Les erreurs 500 sont produites hors du middleware de contexte : l'en-tête `X-Request-ID` manquait.
+  Ajouté par le gestionnaire d'erreur (trouvé par le test).
+- Le test des logs laissait structlog écrire sur une sortie fermée par pytest, ce qui cassait le test
+  suivant ; la configuration est maintenant rétablie après le test.
+- La connexion prend environ 3 s sur ce poste (bcrypt coût 12, CPU partagé avec d'autres conteneurs) :
+  voulu (protection contre la force brute), à surveiller pour le test de charge (E12).
+- gitleaks a bloqué le premier commit : il a pris le faux mot de passe d'un test (« mauvais-mdp-123 »)
+  pour un secret. Le contrôle marche ; la ligne est marquée `# gitleaks:allow`, une par une, plutôt que
+  d'exclure tout le dossier des tests. La migration générée par Alembic a aussi été reformatée (Ruff).
+- Les triggers PostgreSQL ne sont pas vérifiés par la CI (tests sur SQLite) : vérifiés à la main ici,
+  à revérifier dans la stack complète (E8, E12).
+
+**Commits :** voir `git log etape-E3..etape-E4` ; tag `etape-E4`.
