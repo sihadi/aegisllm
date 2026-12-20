@@ -10,21 +10,21 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | Exigence | Intitulé | Priorité | Étapes | Modules principaux | Preuve (test ou mesure) | Statut | Commits |
 |---|---|---|---|---|---|---|---|
 | EF-01 | Authentification | Obligatoire | E4 | `api/security.py`, `api/routers/auth.py` | `tests/integration/test_auth.py`, `tests/unit/test_security.py` | fait | 34c3449 |
-| EF-02 | Contrôle d'accès par rôle | Obligatoire | E4, E6 | `api/deps.py` (`require_role`), `ui/pages/` | `tests/integration/test_access_control.py` | en cours (API faite ; menu Streamlit en E6) | 34c3449 |
-| EF-03 | Chat protégé | Obligatoire | E5, E6 | `api/routers/chat.py`, `api/pipeline.py`, `llm/assistant_rh.py` | `tests/integration/test_chat.py`, `tests/llm/test_ollama_live.py` | en cours (API faite ; page Streamlit en E6) | 5816800 |
+| EF-02 | Contrôle d'accès par rôle | Obligatoire | E4, E6 | `api/deps.py` (`require_role`), `ui/ui_state.py` (`PAGES`, `require_role`), `ui/streamlit_app.py` | `tests/integration/test_access_control.py`, `tests/integration/test_ui.py`, `tests/integration/test_monitoring.py` | fait | 905877e |
+| EF-03 | Chat protégé | Obligatoire | E5, E6 | `api/routers/chat.py`, `api/pipeline.py`, `llm/assistant_rh.py`, `ui/app_pages/1_Chat.py` | `tests/integration/test_chat.py`, `tests/integration/test_ui.py`, `tests/llm/test_ollama_live.py` | fait | 905877e |
 | EF-04 | Garde d'entrée | Obligatoire | E3 | `guards/normalize.py`, `rules.py`, `classifier.py`, `decision.py`, `input_guard.py` | `tests/unit/test_input_guard.py`, `test_rules.py`, `test_normalize.py` | fait | c9f979f |
 | EF-05 | Analyse de la conversation | Obligatoire | E3 | `guards/input_guard.py` | `tests/unit/test_input_guard.py`, `tests/integration/test_chat.py` | fait | c9f979f, 5816800 |
 | EF-06 | Garde de sortie | Obligatoire | E3 | `guards/output_guard.py`, `canary.py`, `pii.py` | `tests/unit/test_output_guard.py`, `test_canary.py`, `test_pii.py` | fait (secret de l'application bloqué aussi ; spaCy à tester dans l'image, E8) | c9f979f, 5816800 |
-| EF-07 | Analyseur de prompt | Obligatoire | E4, E6 | `api/routers/analyze.py`, `ui/pages/2_Analyseur.py` | `tests/integration/test_analyze.py` | en cours (API faite ; page en E6) | 34c3449 |
-| EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`) | `tests/integration/test_compare.py` | en cours (API faite ; page Analyseur en E6) | 5816800 |
-| EF-09 | Signalement d'erreur | Obligatoire | E4 | `api/routers/feedback.py` | `tests/integration/test_api_misc.py` | fait | 34c3449 |
+| EF-07 | Analyseur de prompt | Obligatoire | E4, E6 | `api/routers/analyze.py`, `ui/app_pages/2_Analyseur.py` | `tests/integration/test_analyze.py`, `tests/integration/test_ui.py` | fait | 905877e |
+| EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`), `ui/app_pages/2_Analyseur.py` | `tests/integration/test_compare.py`, `tests/integration/test_ui.py` | fait | 905877e |
+| EF-09 | Signalement d'erreur | Obligatoire | E4, E6 | `api/routers/feedback.py`, `ui/app_pages/1_Chat.py` | `tests/integration/test_api_misc.py`, `tests/integration/test_ui.py` | fait | 905877e |
 | EF-10 | File de revue | Obligatoire | E10 | `api/routers/review.py`, `data/merge_feedback.py`, `ui/pages/3_Revue.py` | `tests/integration/test_review.py` | à faire | |
 | EF-11 | Red Team Lab | Obligatoire | E11 | `redteam/campaigns.py`, `api/routers/redteam.py` | `tests/integration/test_redteam.py`, rapport de campagne | à faire | |
 | EF-12 | Politiques | Obligatoire | E10 | `policies/service.py`, `api/routers/policies.py` | `tests/integration/test_policies.py` | à faire | |
 | EF-13 | Simulateur de politique | Obligatoire | E10 | `policies/simulator.py` | `tests/unit/test_simulator.py` | à faire | |
 | EF-14 | Applications protégées et clés API | Obligatoire | E10 | `api/routers/apps.py`, `api/security.py` | `tests/integration/test_api_keys.py` | à faire | |
 | EF-15 | Gestion des modèles | Obligatoire | E2, E7 | `models/registry.py`, `api/routers/models.py` | `tests/integration/test_registry.py` | en cours (registre et CLI faits ; route API en E10) | 26bcfc2 |
-| EF-16 | Surveillance | Obligatoire | E6, E9 | `monitoring/`, `api/routers/stats.py` | `tests/integration/test_stats.py`, tableaux de bord | à faire | |
+| EF-16 | Surveillance | Obligatoire | E6, E9 | `api/routers/monitoring.py` (`/stats`, `/alerts`), `ui/app_pages/6_Surveillance.py`, `monitoring/` | `tests/integration/test_monitoring.py`, `tests/integration/test_ui.py` | en cours (page et routes faites ; Prometheus, Grafana, alertes en E9) | 905877e |
 | EF-17 | Journal d'audit | Obligatoire | E4, E10 | `db/models.py` (`audit_log`), `api/routers/audit.py` | `tests/integration/test_api_misc.py`, `test_auth.py` | en cours (journal, filtres, CSV faits ; actions admin en E10) | 34c3449 |
 | EF-18 | Trust Report | Obligatoire | E13 | `scripts/trust_report.py`, `ui/pages/10_Trust.py` | `tests/unit/test_trust_report.py` | à faire | |
 | EF-19 | Gestion des utilisateurs | Obligatoire | E10 | `api/routers/users.py` | `tests/integration/test_users.py` | à faire | |
@@ -71,7 +71,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | E3 | Gardes d'entrée et de sortie | terminé | `etape-E3` |
 | E4 | Base de données, API et sécurité | terminé | `etape-E4` |
 | E5 | Ollama et chat protégé | terminé | `etape-E5` |
-| E6 | Premières interfaces Streamlit | à faire | |
+| E6 | Premières interfaces Streamlit | terminé | `etape-E6` |
 | E7 | Augmentation des données et modèles avancés | à faire | |
 | E8 | Déploiement Docker complet | à faire | |
 | E9 | Surveillance et observabilité | à faire | |

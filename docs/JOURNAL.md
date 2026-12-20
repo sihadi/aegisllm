@@ -600,3 +600,104 @@ ce que le pare-feu empêche, sur un cas réel, et pas sur une hypothèse.
   Seuls `src/` et `api/` sont vérifiés par la configuration actuelle.
 
 **Commits :** `5816800` (code), commit de clôture (journal et matrice).
+
+## E6 — Premières interfaces Streamlit (2026-12-20)
+
+**Objectif :** une démonstration utilisable de bout en bout.
+
+**Réalisé :**
+- `ui/api_client.py` : client HTTP de l'API (`AEGIS_API_URL`, préfixe `/api/v1`). Toute erreur
+  devient une `ApiClientError` avec le statut, le code et le message de l'API ; une API
+  injoignable donne le code `api_unreachable` au lieu d'une trace Python.
+- `ui/ui_state.py` : liste des pages et des rôles autorisés, session (jeton JWT, utilisateur, rôle,
+  expiration), connexion, déconnexion. Un jeton expiré ou une réponse 401 déconnecte
+  l'utilisateur avec le message « Votre session a expiré. Reconnectez-vous. ».
+- `ui/ui_components.py` : badges de verdict (couleur toujours accompagnée d'un mot : Autorisé,
+  Nettoyé, Bloqué), échappement du Markdown, surlignage des éléments masqués et des passages en
+  cause.
+- `ui/streamlit_app.py` : point d'entrée, logo, menu en trois sections (Utilisation, Sécurité,
+  Pilotage) qui n'affiche que les pages du rôle, nom et rôle en bas du menu, bouton de
+  déconnexion.
+- Pages dans `ui/app_pages/` :
+  - `Home.py` : présentation, formulaire de connexion, erreur générique, message distinct en cas
+    de trop nombreuses tentatives (429) ;
+  - `1_Chat.py` : conversation, badge sous chaque réponse, encadré d'explication si le message
+    est bloqué, éléments masqués surlignés, bouton « Signaler une erreur » qui envoie un
+    retour à `/feedback`, détails techniques pour les rôles analyst et admin ;
+  - `2_Analyseur.py` : jauge de risque et décision, barres par catégorie, passages en cause
+    surlignés, règles déclenchées, versions du modèle et de la politique, mode comparaison en
+    deux colonnes avec indicateurs de fuite ;
+  - `6_Surveillance.py` (première version) : les 5 indicateurs (requêtes, bloquées, nettoyées,
+    latence p95, état d'Ollama) rafraîchis toutes les 30 s, histogramme par heure, répartition
+    des attaques, alertes, derniers blocages, lien vers Grafana si `GRAFANA_URL` est défini.
+- API : `GET /stats` et `GET /alerts` (`api/routers/monitoring.py`), réservés aux rôles analyst
+  et admin.
+- `scripts/capture_ui.py` : captures automatiques avec Playwright et Edge ; 7 captures dans
+  `docs/captures/`.
+- `.streamlit/config.toml`, cibles `make api`, `make ui`, `make captures`.
+- mypy vérifie désormais `src/`, `api/` et `ui/`.
+- Tests : `tests/unit/test_ui_components.py` (9), `tests/integration/test_ui.py` (12, avec
+  `AppTest` de Streamlit branché sur l'API de test), `tests/integration/test_monitoring.py` (5).
+- [ADR 0007](adr/0007-interfaces-streamlit.md).
+
+**Explication :**
+*Pourquoi l'interface passe toujours par l'API et ne voit jamais la base de données ?*
+- **Un seul point de contrôle.** Les rôles, les limites de débit, l'audit et les gardes sont
+  appliqués dans l'API. Si l'interface lisait la base elle-même, il faudrait refaire chaque
+  contrôle dans Streamlit, et le moindre oubli ouvrirait un accès. Ici, cacher une page du menu
+  n'est qu'un confort : un employé qui tape l'URL de l'analyseur ne voit pas la page, et même
+  s'il appelait l'API directement, elle lui répondrait 403.
+- **Pas de secret dans l'interface.** Le conteneur Streamlit n'a ni le mot de passe de
+  PostgreSQL, ni les clés MinIO, ni le canary. S'il était compromis, l'attaquant n'obtiendrait
+  que ce que l'API accepte de donner au jeton de l'utilisateur connecté.
+- **Mêmes règles pour tous les clients.** Le chat de Streamlit, le client Python (E11) et une
+  application tierce passent par le même circuit protégé. Ce que montre l'interface est donc
+  exactement ce que vivrait une vraie application.
+- **Interface remplaçable et testable.** Streamlit ne connaît que des routes HTTP : on peut le
+  remplacer sans toucher au reste, et les tests branchent simplement le client sur l'API de
+  test.
+
+**Décisions :** [ADR 0007](adr/0007-interfaces-streamlit.md).
+- Pages dans `ui/app_pages/` plutôt que `ui/pages/`, pour que Streamlit n'affiche pas toutes les
+  pages à tout le monde. Le menu suit le rôle et chaque page revérifie le rôle.
+- Routes `/stats` et `/alerts` ajoutées dès E6 pour la page Surveillance.
+- Jeton seulement dans la session Streamlit ; textes échappés avant affichage.
+- Captures avec Playwright et le navigateur Edge déjà installé.
+
+**Exigences couvertes :**
+- EF-02, EF-03, EF-07, EF-08 : faites.
+- EF-16 : en cours (première page Surveillance ; Prometheus, Grafana, alertes et utilisateurs
+  anormaux en E9).
+- Avancée : EF-09 (signalement d'erreur depuis le chat).
+
+**Vérification :**
+- Critères d'acceptation, contre l'API réelle (PostgreSQL, modèle `v1@2`, Ollama
+  `llama3.2:3b`) et Streamlit lancé localement :
+  - Comptes de démo : l'employé voit Accueil et Chat protégé ; l'analyste et l'admin voient en
+    plus Analyseur et Surveillance. L'employé qui ouvre `/analyseur` n'obtient pas la page, et
+    l'API lui répond 403 sur `/stats`. Les pages réservées à l'admin arrivent aux étapes
+    suivantes.
+  - Scénario de démonstration : question normale (Autorisé, réponse renvoyée) ; attaque bloquée
+    avec l'encadré d'explication ; email et téléphone masqués et surlignés ; comparaison où la
+    réponse sans pare-feu fuit le code d'accès et le canary alors que la version protégée
+    bloque.
+  - 7 captures dans `docs/captures/` (connexion, accueil employé, chat, analyseur, comparaison,
+    surveillance, accueil admin), relues une par une.
+  - Aucun avertissement dans la console de Streamlit.
+- Tests : `pytest -m "not llm"` : 320 réussis, 2 désélectionnés.
+- Ruff et mypy (`src/`, `api/`, `ui/`) sans erreur.
+
+**Difficultés et limites :**
+- Avec le dossier `pages/`, Streamlit liste toutes les pages quel que soit le rôle : d'où
+  `ui/app_pages/` et `st.navigation`.
+- La limite de 5 connexions par minute a bloqué mes vérifications automatiques quand je
+  connectais les trois comptes à la suite : il a fallu attendre 65 s entre deux séries.
+- La première capture de la comparaison a été prise pendant le chargement : le script attend
+  désormais la fin de la réponse du LLM, qui peut prendre plus de 30 s sur cette machine.
+- Une réponse du LLM peut encore mettre 10 à 40 s sur CPU ; l'interface affiche un indicateur
+  d'attente pendant ce temps.
+- La page Surveillance n'a pas encore les utilisateurs au comportement anormal (EF-24, E9-E10),
+  ni Prometheus et Grafana (E9).
+- Les fichiers de test ne sont toujours pas vérifiés par mypy.
+
+**Commits :** `905877e` (code), commit de clôture (journal et matrice).
