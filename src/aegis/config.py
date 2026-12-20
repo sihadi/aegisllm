@@ -43,11 +43,14 @@ class Settings(BaseSettings):
     model_path: str = "models/v1/model.joblib"  # utilisé si model_source=file ou en secours
     model_reload_seconds: int = 60  # vérification de l'alias production (section 9.3)
 
-    # LLM
+    # LLM (section 13)
+    llm_provider: str = "ollama"  # ollama, ou fake (faux client hors ligne, démonstration et CI)
     ollama_url: str = "http://ollama:11434"
-    ollama_model: str = "llama3"
+    ollama_model: str = "llama3.2:3b"  # famille llama3, taille adaptée au CPU (ADR 0006)
     ollama_timeout_s: float = 30.0
     ollama_retries: int = 2
+    ollama_num_predict: int = 120  # longueur maximale d'une réponse (tokens), ~25 s sur CPU
+    assistant_data_path: str = "data/demo/atlas_sa.json"  # créé par scripts/seed_demo.py
 
     # Observabilité
     langfuse_public_key: str = ""

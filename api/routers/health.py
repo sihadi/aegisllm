@@ -42,6 +42,11 @@ def _check_http(url: str, path: str) -> ServiceStatus:
         return ServiceStatus(status="down", detail=type(exc).__name__)
 
 
+def _check_llm(request: Request) -> ServiceStatus:
+    status, detail = request.app.state.llm.status()
+    return ServiceStatus(status=status, detail=detail)
+
+
 @router.get(
     "/details",
     response_model=HealthDetailsResponse,
@@ -63,12 +68,12 @@ def health_details(
         "model": ServiceStatus(status="ok")
         if model
         else ServiceStatus(status="down", detail=holder.last_error),
-        "ollama": ServiceStatus(status="not_configured", detail="branché à l'étape E5"),
+        "ollama": _check_llm(request),
     }
     app = repo.demo_application(db)
     policy = repo.application_policy(db, app).version if app else None
     worst = {"down", "degraded"}
-    degraded = any(s.status in worst for k, s in services.items() if k != "ollama")
+    degraded = any(s.status in worst for s in services.values())
     return HealthDetailsResponse(
         status="degraded" if degraded else "ok",
         services=services,

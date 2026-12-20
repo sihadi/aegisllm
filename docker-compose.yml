@@ -1,5 +1,6 @@
 # AegisLLM — stack Docker. E1 : socle données/MLOps (PostgreSQL, MinIO, MLflow).
-# Les autres services (api, ui, ollama, nginx, monitoring…) sont ajoutés aux étapes suivantes.
+# E5 : Langfuse (traces du LLM) et Ollama (profil « ollama », ADR 0006).
+# Les autres services (api, ui, nginx, monitoring…) sont ajoutés aux étapes suivantes.
 # Aucun port n'est publié ici : en développement, voir docker-compose.override.yml.
 
 x-restart: &restart
@@ -83,9 +84,64 @@ services:
       start_period: 30s
     networks: [aegis]
 
+  # LLM local. Profil « ollama » : `docker compose --profile ollama up -d`. Sur une machine où
+  # Ollama est déjà installé, on garde l'instance locale (OLLAMA_URL=http://localhost:11434) pour
+  # ne pas télécharger le modèle deux fois (ADR 0006).
+  ollama:
+    image: ollama/ollama:0.40.25
+    profiles: [ollama]
+    <<: *restart
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+    volumes:
+      - ollama_models:/root/.ollama
+      - ./docker/ollama-entrypoint.sh:/entrypoint.sh:ro
+    healthcheck:
+      # « healthy » seulement quand le modèle est téléchargé (section 13.2).
+      test: ["CMD-SHELL", "ollama show $${OLLAMA_MODEL} >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 30s
+    networks: [aegis]
+
+  # Traces des appels au LLM (section 15.5). Langfuse v2 : seulement PostgreSQL comme dépendance
+  # (la v3 demande ClickHouse et Redis en plus, trop lourd pour 16 Go, ADR 0006).
+  langfuse:
+    image: langfuse/langfuse:2@sha256:e7aafd3ccf721821b40f8b2251220b4bb8af5e4877b5c5a8846af5b3318aaf1d
+    <<: *restart
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:3001
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?LANGFUSE_NEXTAUTH_SECRET manquant dans .env}
+      SALT: ${LANGFUSE_SALT:?LANGFUSE_SALT manquant dans .env}
+      TELEMETRY_ENABLED: "false"
+      AUTH_DISABLE_SIGNUP: "true"
+      # Création automatique de l'organisation, du projet, des clés de l'API et du compte admin.
+      LANGFUSE_INIT_ORG_ID: aegis
+      LANGFUSE_INIT_ORG_NAME: AegisLLM
+      LANGFUSE_INIT_PROJECT_ID: aegisllm
+      LANGFUSE_INIT_PROJECT_NAME: AegisLLM
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?LANGFUSE_PUBLIC_KEY manquant dans .env}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?LANGFUSE_SECRET_KEY manquant dans .env}
+      LANGFUSE_INIT_USER_EMAIL: admin@aegis.local
+      LANGFUSE_INIT_USER_NAME: admin
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?LANGFUSE_INIT_USER_PASSWORD manquant dans .env}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://$$(hostname -i):3000/api/public/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s  # premier démarrage lent (migrations) sur une machine chargée
+      retries: 20
+      start_period: 60s
+    networks: [aegis]
+
 volumes:
   pg_data:
   minio_data:
+  ollama_models:
 
 networks:
   aegis:

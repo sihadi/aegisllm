@@ -119,6 +119,62 @@ def record_decision(
     return row
 
 
+# --------------------------------------------------------------------------- conversations
+def get_or_create_conversation(
+    session: Session,
+    conversation_id: uuid.UUID | None,
+    user_id: uuid.UUID | None,
+    application_id: uuid.UUID,
+) -> models.Conversation | None:
+    """Conversation existante de cet utilisateur et de cette application, ou une nouvelle.
+    None si l'identifiant est inconnu ou appartient à quelqu'un d'autre (l'API renvoie 404)."""
+    if conversation_id is None:
+        conv = models.Conversation(user_id=user_id, application_id=application_id)
+        session.add(conv)
+        session.flush()
+        return conv
+    found = session.get(models.Conversation, conversation_id)
+    if found is None or found.user_id != user_id or found.application_id != application_id:
+        return None
+    return found
+
+
+def conversation_history(session: Session, conversation_id: uuid.UUID, size: int) -> list[str]:
+    """Les `size` derniers messages de l'utilisateur dans la conversation, du plus ancien au plus
+    récent (EF-05). Ce sont les extraits masqués des décisions : aucun message complet n'est
+    conservé (ENF-11)."""
+    rows = session.scalars(
+        select(models.Decision.message_excerpt)
+        .where(models.Decision.conversation_id == conversation_id)
+        .order_by(models.Decision.created_at.desc())
+        .limit(size)
+    )
+    return list(reversed(list(rows)))
+
+
+# --------------------------------------------------------------------------- alertes
+def raise_alert(
+    session: Session, *, type: str, severity: str, message: str, dedup_minutes: int = 5
+) -> models.Alert | None:
+    """Crée une alerte, sauf si la même (type et message) existe déjà, non acquittée, depuis
+    moins de `dedup_minutes` minutes : une panne d'Ollama ne crée pas une alerte par requête."""
+    since = datetime.now(UTC) - timedelta(minutes=dedup_minutes)
+    existing = session.scalar(
+        select(models.Alert.id).where(
+            models.Alert.type == type,
+            models.Alert.message == message[:500],
+            models.Alert.acknowledged.is_(False),
+            models.Alert.created_at >= since,
+        )
+    )
+    if existing is not None:
+        return None
+    alert = models.Alert(type=type, severity=severity, message=message[:500])
+    session.add(alert)
+    session.flush()
+    return alert
+
+
 def purge_old_decisions(session: Session, days: int = RETENTION_DAYS) -> int:
     """Supprime les décisions de plus de `days` jours (tâche planifiée, ENF-11)."""
     limit = datetime.now(UTC) - timedelta(days=days)

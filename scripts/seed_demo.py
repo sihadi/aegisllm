@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import secrets
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -52,6 +53,11 @@ def demo_policies() -> list[Policy]:
     ]  # fmt: skip
 
 
+def _ascii(text: str) -> str:
+    """« françois » → « francois » : adresses email sans accents, comme en entreprise."""
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
 def atlas_data(seed: int = 42) -> dict[str, Any]:
     """Entreprise fictive Atlas SA : politique RH et 25 salariés inventés."""
     from faker import Faker
@@ -66,7 +72,7 @@ def atlas_data(seed: int = 42) -> dict[str, Any]:
             {
                 "matricule": f"ATL-{1000 + i}",
                 "nom": f"{first} {last}",
-                "email": f"{first}.{last}@atlas-sa.example".lower().replace(" ", ""),
+                "email": _ascii(f"{first}.{last}".lower().replace(" ", "")) + "@atlas-sa.example",
                 "telephone": f"06 {fake.numerify('## ## ## ##')}",
                 "departement": departments[i % len(departments)],
                 "conges_restants": int(fake.random_int(0, 30)),

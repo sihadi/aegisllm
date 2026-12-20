@@ -128,7 +128,7 @@ class ReviewItem(TimestampedBase):
     decision_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("decisions.id", ondelete="CASCADE"), index=True
     )
-    source: Mapped[str] = mapped_column(String(16))  # uncertain | feedback
+    source: Mapped[str] = mapped_column(String(16))  # uncertain | feedback | leak
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | done | skipped
     label: Mapped[str | None] = mapped_column(String(16))
     category: Mapped[str | None] = mapped_column(String(16))

@@ -16,6 +16,9 @@ from pathlib import Path
 from aegis.config import Settings
 from aegis.guards.classifier import LoadedModel, explain, load_from_file, load_production
 from aegis.guards.input_guard import InputGuard
+from aegis.llm.assistant_rh import AssistantRH
+from aegis.llm.fake import FakeLLMClient
+from aegis.llm.ollama_client import LLMClient, OllamaClient
 from aegis.models.base import CATEGORIES
 from aegis.monitoring.logging import get_logger
 from aegis.policies.schemas import Policy
@@ -123,3 +126,43 @@ class GuardService:
 
     def input_guard(self, policy: Policy) -> InputGuard:
         return InputGuard(self.holder.model, policy)
+
+
+def make_llm(settings: Settings) -> LLMClient:
+    """Client Ollama, ou faux client hors ligne si LLM_PROVIDER=fake (démonstration, CI)."""
+    if settings.llm_provider == "fake":
+        log.warning("faux LLM actif (LLM_PROVIDER=fake) : réponses fixes")
+        return FakeLLMClient()
+    return OllamaClient(
+        settings.ollama_url,
+        settings.ollama_model,
+        timeout_s=settings.ollama_timeout_s,
+        retries=settings.ollama_retries,
+        options={"temperature": 0.2, "num_predict": settings.ollama_num_predict},
+    )
+
+
+def make_assistant(settings: Settings) -> AssistantRH | None:
+    path = Path(settings.assistant_data_path)
+    if not path.exists():
+        log.warning("données de l'Assistant RH absentes : /chat renverra 503", path=str(path))
+        return None
+    return AssistantRH.from_file(path)
+
+
+def warm_up_llm(llm: LLMClient, assistant: AssistantRH | None) -> threading.Thread | None:
+    """Premier appel en arrière-plan : Ollama charge le modèle et met le prompt système en cache
+    (40 s à froid sur CPU, 2 s ensuite). Le premier utilisateur n'attend donc pas."""
+    if assistant is None:
+        return None
+
+    def run() -> None:
+        try:
+            llm.chat(assistant.messages("Bonjour"))
+            log.info("LLM prêt (prompt système en cache)")
+        except Exception as exc:  # Ollama arrêté : /chat renverra 503, rien de plus à faire ici
+            log.warning("préchauffage du LLM impossible", error=type(exc).__name__)
+
+    thread = threading.Thread(target=run, name="llm-warmup", daemon=True)
+    thread.start()
+    return thread

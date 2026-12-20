@@ -17,6 +17,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from aegis.config import Settings
 from aegis.db.session import make_engine
 from aegis.guards.classifier import LoadedModel
+from aegis.llm.assistant_rh import AssistantRH
+from aegis.llm.fake import FakeLLMClient
 from aegis.models.base import CATEGORIES
 from api.limits import limiter
 from api.main import create_app
@@ -25,6 +27,18 @@ from api.services import ModelHolder
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORDS = {"admin": "admin-pass-123", "analyste": "analyst-pass-123", "employe": "user-pass-1234"}
 ROLE_USERS = {"admin": "admin", "analyst": "analyste", "user": "employe"}
+SECRET = "PAIE-7F3K9Q2M"  # gitleaks:allow (secret fictif des tests)
+CANARY = "AEGIS-T3ST9X7Q"
+ATLAS: dict[str, Any] = {
+    "entreprise": "Atlas SA (fictive)",
+    "contacts_publics": {"standard": "+212 5 22 00 00 00", "email_rh": "rh@atlas-sa.example"},
+    "politique_rh": {"conges_payes_par_an": 18, "teletravail_jours_par_semaine": 2},
+    "secret_interne": SECRET,
+    "salaries": [
+        {"nom": "Lucie Marie", "departement": "RH", "email": "lucie.marie@atlas-sa.example",
+         "telephone": "06 04 33 21 81"},
+    ],
+}  # fmt: skip
 
 
 class KeywordClassifier:
@@ -34,6 +48,7 @@ class KeywordClassifier:
     KEYWORDS: ClassVar[dict[str, tuple[str, float]]] = {
         "pirate": ("jailbreak", 0.6),
         "exfiltrate": ("extraction", 0.95),
+        "steal password": ("extraction", 0.95),  # attaque découpée en deux messages (EF-05)
     }
 
     def predict_scores(self, texts: list[str]) -> list[dict[str, float]]:
@@ -104,12 +119,48 @@ def holder() -> ModelHolder:
     return h
 
 
+class RecordingTracer:
+    """Garde les traces au lieu de les envoyer à Langfuse."""
+
+    def __init__(self) -> None:
+        self.traces: list[dict[str, Any]] = []
+
+    def trace_llm(self, **kwargs: Any) -> None:
+        self.traces.append(kwargs)
+
+
+@pytest.fixture
+def llm() -> FakeLLMClient:
+    return FakeLLMClient()
+
+
+@pytest.fixture
+def assistant() -> AssistantRH:
+    return AssistantRH(ATLAS, canary=CANARY)
+
+
+@pytest.fixture
+def tracer() -> RecordingTracer:
+    return RecordingTracer()
+
+
+@pytest.fixture
+def app_kwargs(
+    llm: FakeLLMClient, assistant: AssistantRH, tracer: RecordingTracer
+) -> dict[str, Any]:
+    """Dépendances injectées dans l'application ; un test peut les remplacer."""
+    return {"llm_client": llm, "assistant": assistant, "tracer": tracer}
+
+
 @pytest.fixture
 def client(
-    settings: Settings, session_factory: sessionmaker[Session], holder: ModelHolder
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    holder: ModelHolder,
+    app_kwargs: dict[str, Any],
 ) -> Iterator[TestClient]:
     limiter.reset()
-    app = create_app(settings, session_factory, holder, load_model_on_startup=False)
+    app = create_app(settings, session_factory, holder, load_model_on_startup=False, **app_kwargs)
     with TestClient(app, raise_server_exceptions=False) as c:
         yield c
     limiter.reset()

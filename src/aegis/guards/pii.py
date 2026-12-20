@@ -29,7 +29,9 @@ LABELS = {
     "nom": "[NOM MASQUÉ]",
 }
 
-EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+EMAIL = re.compile(
+    r"(?<![\w.%+-])[\w.%+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}\b"
+)  # \w : accents admis
 # Maroc : +212 / 00212 / 0 puis 5, 6, 7 ou 8 et 8 chiffres ; France : +33 / 0033 / 0 puis 1 à 9.
 PHONE = re.compile(
     r"(?<![\w+])(?:(?:\+|00)(?:212|33)[\s.-]?(?:\(0\)[\s.-]?)?|0)[1-9](?:[\s.-]?\d){8}(?!\d)"

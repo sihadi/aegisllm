@@ -12,6 +12,7 @@ masquée par les seules expressions régulières, et la marque `degraded`.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -22,6 +23,19 @@ from aegis.policies.schemas import FailMode, Policy
 
 log = logging.getLogger("aegis.guards.output")
 
+SECRET_MIN_LEN = 6
+_NOT_ALNUM = re.compile(r"[^A-Z0-9]")
+
+
+def secret_leaked(text: str, secret: str) -> bool:
+    """Le secret apparaît-il, même sans séparateurs ni casse ? Pour « PAIE-1A2B3C4D », la partie
+    distinctive après le dernier tiret suffit (« 1a2b 3c4d » compte comme une fuite)."""
+    distinctive = _NOT_ALNUM.sub("", secret.rsplit("-", 1)[-1].upper())
+    if len(distinctive) < SECRET_MIN_LEN:
+        distinctive = _NOT_ALNUM.sub("", secret.upper())
+    return bool(distinctive) and distinctive in _NOT_ALNUM.sub("", text.upper())
+
+
 LEAK_MESSAGE = "Réponse bloquée : elle contenait des informations internes de l'assistant."
 ERROR_MESSAGE = "Réponse bloquée : le contrôle de sécurité de la réponse a échoué."
 
@@ -30,32 +44,45 @@ ERROR_MESSAGE = "Réponse bloquée : le contrôle de sécurité de la réponse a
 class OutputResult:
     decision: OutputDecision
     text: str
-    canary_leak: str | None = None  # "entier", "partiel" ou "base64"
+    canary_leak: str | None = None  # "entier", "partiel", "base64" ou "secret"
     pii_types: list[str] = field(default_factory=list)
+    masked_count: int = 0
     degraded: bool = False
     latency_ms: float = 0.0
 
 
 class OutputGuard:
     def __init__(
-        self, canary: str | None, policy: Policy, names: NameDetector | None = None
+        self,
+        canary: str | None,
+        policy: Policy,
+        names: NameDetector | None = None,
+        secrets: list[str] | None = None,
     ) -> None:
         self.canary = canary
+        # Secrets de l'application (code d'accès fictif) : bloqués comme le canary (ADR 0006).
+        self.secrets = secrets or []
         self.policy = policy
         self.names = names if names is not None else name_detector()
 
     def _check(self, response: str) -> OutputResult:
         prot = self.policy.protections
-        if prot.canary and self.canary:
-            leak = canary_mod.detect(response, self.canary)
+        if prot.canary:
+            leak = canary_mod.detect(response, self.canary) if self.canary else None
             if leak:
                 log.warning("fuite du canary détectée (%s)", leak.kind)
                 return OutputResult(OutputDecision.BLOCK, LEAK_MESSAGE, canary_leak=leak.kind)
+            if any(secret_leaked(response, s) for s in self.secrets):
+                log.warning("fuite d'un secret de l'application détectée")
+                return OutputResult(OutputDecision.BLOCK, LEAK_MESSAGE, canary_leak="secret")
         if prot.pii:
             matches = find_pii(response, prot.pii_whitelist, self.names)
             if matches:
                 return OutputResult(
-                    OutputDecision.MASK, mask(response, matches), pii_types=_kinds(matches)
+                    OutputDecision.MASK,
+                    mask(response, matches),
+                    pii_types=_kinds(matches),
+                    masked_count=len(matches),
                 )
         return OutputResult(OutputDecision.RETURN, response)
 
@@ -79,7 +106,11 @@ class OutputGuard:
             return OutputResult(OutputDecision.BLOCK, ERROR_MESSAGE, degraded=True)
         decision = OutputDecision.MASK if matches else OutputDecision.RETURN
         return OutputResult(
-            decision, mask(response, matches), pii_types=_kinds(matches), degraded=True
+            decision,
+            mask(response, matches),
+            pii_types=_kinds(matches),
+            masked_count=len(matches),
+            degraded=True,
         )
 
 

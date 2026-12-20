@@ -7,3 +7,7 @@ services:
     ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
   mlflow:
     ports: ["127.0.0.1:5000:5000"]
+  ollama:
+    ports: ["127.0.0.1:11435:11434"]  # 11434 est souvent pris par un Ollama installé localement
+  langfuse:
+    ports: ["127.0.0.1:3001:3000"]
