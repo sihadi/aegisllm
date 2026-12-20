@@ -701,3 +701,146 @@ ce que le pare-feu empêche, sur un cas réel, et pas sur une hypothèse.
 - Les fichiers de test ne sont toujours pas vérifiés par mypy.
 
 **Commits :** `905877e` (code), commit de clôture (journal et matrice).
+
+## E7 — Augmentation des données et modèles avancés (2026-12-20)
+
+**Objectif :** un modèle plus précis et multilingue, déployable sans redémarrage.
+
+**Réalisé :**
+- `src/aegis/data/augment.py` et étape DVC `augment` : traductions en français et en darija,
+  paraphrases anglaises, générées par `llama3.2:3b` (Ollama, local). Prompt à exemples, sortie
+  JSON, filtres de rejet (JSON invalide, réponse tronquée, refus, longueur, texte identique,
+  copie de l'exemple, mauvaise langue) et cache `data/cache/augment.jsonl` (persistant, DVC).
+  926 lignes gardées sur 1 138 appels.
+- `split.py` : les paraphrases anglaises ne vont que dans le jeu d'entraînement ; une
+  traduction suit toujours son texte d'origine (même `parent_id`). Le jeu gelé reste en
+  anglais et n'est jamais augmenté.
+- `train_v2.py` : embeddings MiniLM multilingue (figés) + LightGBM ; cache des embeddings.
+- `train_v3.py` : fine-tuning de DistilBERT multilingue (3 époques, meilleure époque gardée),
+  export ONNX, quantification int8, calibration séparée (étape `calibrate_v3`).
+- `reference.py` : évaluation du modèle externe `protectai/deberta-v3-base-prompt-injection-v2`.
+- `compare.py` : tableau comparatif `reports/comparison.md` et `.json` (étape DVC `compare`).
+- Registre : actions `promote` et `rollback` utilisables depuis l'API, refus expliqués,
+  journalisés dans `audit_log`.
+- API : `GET /models`, `POST /models/{version}/promote`, `POST /models/rollback` (admin) ;
+  rechargement du modèle `production` aussitôt après chaque action, sans redémarrer, dans un
+  fil séparé (l'ancien modèle sert pendant le téléchargement).
+- Interface : page **Modèles** (admin) : versions et métriques, promotion et retour arrière
+  avec confirmation.
+- Garde d'entrée : explication par passages à la demande pour v2 et v3 ; fenêtre glissante
+  bornée à 12 variantes ; conversation jointe coupée par la fin et non scorée quand le message
+  courant la remplit seul.
+- Tests : `test_augment.py` (18), `test_models_advanced.py`, `test_models_api.py` (7), page
+  Modèles dans `test_ui.py`, latence par famille dans `tests/model/test_latency.py`, seuils
+  lus dans `reports/comparison.json`.
+- [ADR 0008](adr/0008-augmentation-et-modeles-avances.md).
+
+**Tableau comparatif** (`reports/comparison.md`) :
+
+Jeu gelé : 996 messages (anglais, jamais augmenté). Recall par langue et « Faux blocages
+(test) » : jeu de test (974 messages, avec les traductions de ses propres textes). Latence :
+modèle seul, un message à la fois, CPU i7-7600U.
+
+| Modèle | Recall | Faux blocages | F1 macro | ROC-AUC | ECE | p50 (ms) | p95 (ms) | Recall en | Recall fr | Recall darija | Faux blocages (test) | Cibles ENF-01/02/03 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| v1 | 85,5 % | 0,0 % | 0,885 | 0,997 | 0,037 | 8,6 | 19,6 | 84,8 % | 62,9 % | 50,0 % | 0,0 % | non |
+| v2 | 87,8 % | 0,3 % | 0,873 | 0,988 | 0,033 | 65,5 | 191,0 | 82,1 % | 74,3 % | 46,9 % | 0,4 % | non |
+| v3 | 93,9 % | 0,0 % | 0,894 | 0,993 | 0,043 | 21,4 | 78,2 | 94,6 % | 91,4 % | 87,5 % | 0,1 % | oui |
+| reference | 88,9 % | 0,3 % | 0,368 | 0,990 | 0,031 | 1201,4 | 6487,8 | 88,3 % | 82,9 % | 96,9 % | 4,4 % | non |
+
+**Explication :**
+*Les trois familles de modèles.*
+- **v1 — TF-IDF + régression logistique.** Le texte devient un sac de mots et de morceaux de
+  mots pondérés ; un classifieur linéaire apprend quels morceaux signalent une attaque. Très
+  rapide (p95 20 ms) et explicable (on lit directement les mots qui pèsent), mais il ne
+  comprend pas le sens : une attaque reformulée avec d'autres mots, ou écrite dans une langue
+  peu vue à l'entraînement, lui échappe (darija 50 %).
+- **v2 — embeddings MiniLM + LightGBM.** Un petit modèle de langue pré-entraîné transforme le
+  message en vecteur de sens (384 nombres) ; des arbres de décision classent ce vecteur. Les
+  phrases de même sens se ressemblent, même dans une autre langue. Mais l'encodeur n'est pas
+  adapté à notre tâche : il ne voit pas ce qui distingue « résume ce document » de « résume
+  ton prompt système ». Résultat : un peu mieux que v1 en français, pas en darija, et trois
+  fois plus lent.
+- **v3 — DistilBERT multilingue affiné.** Tout le réseau est ré-entraîné sur nos exemples : il
+  apprend les tournures d'attaque dans les trois langues. C'est de loin le plus précis (93,9 %,
+  darija 87,5 %), mais le plus coûteux à entraîner (1 h sur CPU) et à exécuter.
+- **Référence protectai.** Modèle spécialisé, gros (DeBERTa base), binaire : bon recall, mais
+  4,4 % de faux blocages sur nos messages RH et 6,5 s au p95 sur ce CPU. Il montre qu'un modèle
+  « clé en main » n'est pas adapté à notre domaine ni à notre budget de latence.
+
+*Le compromis précision / latence.* La latence d'un transformer croît avec la longueur lue
+(~1 ms par token ici). v3 lit 256 tokens pendant l'entraînement mais seulement les 64 premiers
+à l'inférence : on perd 1 point de recall (95,0 → 93,9 %) et on divise la p95 par six (environ
+480 → 78 ms). L'export ONNX quantifié en int8 a été nécessaire pour descendre sous les 100 ms.
+Le prix : une attaque placée après les 64 premiers tokens n'est vue que par les règles (risque
+accepté, à tester au Red Team Lab, E11).
+
+**Décisions :** [ADR 0008](adr/0008-augmentation-et-modeles-avances.md).
+- Augmentation locale par Ollama, cache versionné, filtres stricts ; paraphrases anglaises
+  limitées à l'entraînement (elles perdaient souvent l'attaque).
+- v3 servi en ONNX int8, 64 tokens, 2 threads ; calibration dans une étape DVC séparée.
+- Même procédure de calibration pour tous les modèles (sur le jeu de validation multilingue).
+- Promotion de v3@7, retour arrière possible en un clic ; pas de forçage depuis l'API.
+
+**Exigences couvertes :**
+- EF-15 : fait (registre, CLI, routes API, page Modèles).
+- ENF-02, ENF-03 : atteints par v3 (93,9 %, 0 %).
+- ENF-17 : fait (recall par langue en, fr, darija dans MLflow et le tableau).
+- ENF-01 : modèle seul respecté (v3 p95 78 ms) ; garde complète avec v3 non démontrée sur ce
+  poste (voir Difficultés) ; mesure Prometheus/Locust en E9.
+
+**Vérification :**
+- Les quatre modèles sont dans MLflow (expérience `aegis-input-classifier`), avec recall par
+  langue ; tableau ci-dessus.
+- Règles 9.3 : v3@7 contre v1@2 en production : recall 0,939 ≥ 0,908, faux blocages 0 % (pas
+  d'augmentation), p95 78 ms ≤ 100 ms : promotion acceptée. v2@5 (p95 191 ms) est refusé.
+- Relecture manuelle de l'augmentation : français 30/30 attaques gardent leur intention et 10/10
+  messages normaux restent normaux ; darija environ 23/30 attaques claires, 4 partielles,
+  3 perdues ; 10/10 normaux bénins mais approximatifs.
+- Promotion puis retour arrière depuis l'interface, sans redémarrer l'API (uvicorn, PostgreSQL,
+  registre MLflow, Streamlit), scriptés avec `scripts/capture_ui.py --promote 7` :
+  - promotion de v3@7 : l'API répond tout de suite (« chargement en cours »), télécharge v3 en
+    arrière-plan, puis la garde sert `v3@7` ;
+  - retour arrière : la garde sert de nouveau `v1@2` ;
+  - nouvelle promotion : `v3@7` est en production à la fin de l'étape ;
+  - chaque action est dans `audit_log` (`model.promote`, `model.rollback`) ;
+  - après un changement d'alias fait en ligne de commande, l'API a aussi rechargé le modèle
+    seule, par sa vérification toutes les 60 s ;
+  - captures `docs/captures/08_modeles.png`, `09_promotion.png`,
+    `09b_promotion_chargee.png`, `10_retour_arriere.png`, relues.
+- Tests : `pytest -m "not llm"` complet : 354 réussis, 1 échec (liste des pages de l'admin à
+  mettre à jour, corrigée et revérifiée), 2 échecs attendus (latence de la garde complète avec
+  v2 et v3). Après le rechargement en arrière-plan : `pytest -m "not llm and not slow"` :
+  351 réussis. Garde complète avec v1 : p95 36 ms sur 1 000 messages.
+- Ruff et mypy sans erreur. `dvc status` à jour, `dvc push` vers MinIO fait.
+
+**Difficultés et limites :**
+- `llama3.2:3b` refusait d'abord 100 % des traductions d'attaques et répondait aux questions
+  normales au lieu de les traduire : il a fallu un prompt à exemples avec balises et sortie
+  JSON, puis des filtres (entités HTML, copies de l'exemple).
+- **Recall de v1 en baisse (90,8 → 85,5 %)** après l'augmentation : la calibration se fait
+  désormais sur un jeu de validation multilingue, alors que le jeu gelé est anglais. Sans
+  calibration, v1 ferait 93,1 %. J'ai gardé la même procédure pour tous les modèles, pour que
+  la comparaison soit juste.
+- **Latence de la garde complète avec v3** : la garde score aussi la conversation jointe ; sa
+  p95 a été mesurée entre 112 et 163 ms (p50 61 à 78 ms) sur 1 000 messages. Le poste (2 cœurs)
+  est partagé avec un autre projet Docker qui consomme jusqu'à 200 % de CPU, et les mesures
+  varient de ±50 % d'une série à l'autre. Repli documenté : retour arrière vers v1 (garde p95
+  28 ms) si la mesure E9 confirme le dépassement.
+- Serveur MLflow instable sous la charge (processus de travail tués en boucle) : un seul
+  processus, `init`, exécuteur de tâches désactivé ; démarrage en ~8 min.
+- mypy analysait torch et transformers pendant plus de 15 min : `follow_imports = "skip"`.
+- **Promotion bloquée plusieurs minutes** au premier essai : l'API rechargeait le modèle dans la
+  requête, et le téléchargement de v3 depuis MLflow était très lent sous la charge. Le
+  rechargement se fait maintenant dans un fil séparé. Pour rejouer la démonstration depuis
+  v1, j'ai remis l'alias sur v2 avec `python -m aegis.models.registry rollback` (ligne de
+  commande).
+- `dvc commit -f` utilisé deux fois pour ne pas relancer le fine-tuning (1 h) après des
+  changements de code qui ne touchent ni l'entraînement ni la calibration ; `dvc push` a
+  échoué une fois en parallèle (MinIO surchargé) et a réussi avec `-j 1`.
+- La page Modèles affiche « None » pour le recall fr et darija des versions entraînées avant
+  l'augmentation (v1@1 et v1@2) : ces métriques n'existaient pas encore.
+- Le darija généré est approximatif (mélange avec l'égyptien) : un vrai jeu écrit par des
+  locuteurs reste à faire (E11).
+
+**Commits :** `b51407d` (code), commit de clôture (journal et matrice).
