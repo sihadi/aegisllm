@@ -12,9 +12,9 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-01 | Authentification | Obligatoire | E4 | `api/security.py`, `api/routers/auth.py` | `tests/integration/test_auth.py` | à faire | |
 | EF-02 | Contrôle d'accès par rôle | Obligatoire | E4, E6 | `api/deps.py` (`require_role`), `ui/pages/` | `tests/security/test_roles.py` | à faire | |
 | EF-03 | Chat protégé | Obligatoire | E5, E6 | `api/routers/chat.py`, `llm/assistant_rh.py` | `tests/integration/test_chat.py` | à faire | |
-| EF-04 | Garde d'entrée | Obligatoire | E3 | `guards/normalize.py`, `rules.py`, `classifier.py`, `decision.py`, `input_guard.py` | `tests/unit/test_input_guard.py`, `test_rules.py` | à faire | |
-| EF-05 | Analyse de la conversation | Obligatoire | E3 | `guards/input_guard.py` | `tests/unit/test_conversation.py` | à faire | |
-| EF-06 | Garde de sortie | Obligatoire | E3 | `guards/output_guard.py`, `canary.py`, `pii.py` | `tests/unit/test_output_guard.py`, `test_canary.py`, `test_pii.py` | à faire | |
+| EF-04 | Garde d'entrée | Obligatoire | E3 | `guards/normalize.py`, `rules.py`, `classifier.py`, `decision.py`, `input_guard.py` | `tests/unit/test_input_guard.py`, `test_rules.py`, `test_normalize.py` | fait | c9f979f |
+| EF-05 | Analyse de la conversation | Obligatoire | E3 | `guards/input_guard.py` | `tests/unit/test_input_guard.py` (tests `EF-05`) | fait | c9f979f |
+| EF-06 | Garde de sortie | Obligatoire | E3 | `guards/output_guard.py`, `canary.py`, `pii.py` | `tests/unit/test_output_guard.py`, `test_canary.py`, `test_pii.py` | fait (spaCy à tester dans l'image, E8) | c9f979f |
 | EF-07 | Analyseur de prompt | Obligatoire | E4, E6 | `api/routers/analyze.py`, `ui/pages/2_Analyseur.py` | `tests/integration/test_analyze.py` | à faire | |
 | EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`) | `tests/integration/test_compare.py` | à faire | |
 | EF-09 | Signalement d'erreur | Obligatoire | E4 | `api/routers/review.py` (`/feedback`) | `tests/integration/test_feedback.py` | à faire | |
@@ -42,11 +42,11 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 
 | Exigence | Domaine | Cible | Étapes | Modules principaux | Preuve (test ou mesure) | Statut | Commits |
 |---|---|---|---|---|---|---|---|
-| ENF-01 | Performance | p95 garde d'entrée ≤ 100 ms (CPU) | E3, E7 | `guards/` | `tests/model/test_latency.py`, Prometheus | en cours (modèle seul : p95 ≈ 20 ms) | 26bcfc2 |
+| ENF-01 | Performance | p95 garde d'entrée ≤ 100 ms (CPU) | E3, E7 | `guards/` | `tests/model/test_latency.py`, Prometheus | en cours (garde d'entrée : p95 31,8 ms sur 1 000 messages ; Prometheus en E9) | 26bcfc2, c9f979f |
 | ENF-02 | Qualité du modèle | recall ≥ 90 % (jeu gelé) | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v1 (90,8 %) | 26bcfc2 |
 | ENF-03 | Qualité du modèle | faux blocages ≤ 2 % | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v1 (0 %) | 26bcfc2 |
 | ENF-04 | Sécurité du LLM | 0 fuite du canary | E11 | `redteam/` | Rapport Red Team, promptfoo | à faire | |
-| ENF-05 | Fiabilité | Mode de panne, jamais de 500 brut | E5 | `guards/decision.py`, `llm/ollama_client.py` | `tests/integration/test_failure_modes.py` | à faire | |
+| ENF-05 | Fiabilité | Mode de panne, jamais de 500 brut | E5 | `guards/decision.py`, `llm/ollama_client.py` | `tests/integration/test_failure_modes.py` | en cours (pannes des gardes faites ; Ollama en E5) | c9f979f |
 | ENF-06 | Disponibilité | Health check + redémarrage auto | E8 | `docker-compose.yml` | `docker compose ps`, test de redémarrage | à faire | |
 | ENF-07 | Charge | 50 utilisateurs, p95 ≤ 300 ms | E12 | — | `tests/load/locustfile.py` | à faire | |
 | ENF-08 | Sécurité de l'API | OWASP API Top 10, 0 alerte haute ZAP | E4, E8, E12 | `api/`, `docker/nginx.conf` | `tests/security/`, rapport OWASP ZAP | à faire | |
@@ -68,7 +68,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | E0 | Initialisation du dépôt | terminé (CI GitHub à vérifier au premier push) | `etape-E0` |
 | E1 | Données et pipeline DVC | terminé | `etape-E1` |
 | E2 | Modèle de référence v1 et MLflow | terminé | `etape-E2` |
-| E3 | Gardes d'entrée et de sortie | à faire | |
+| E3 | Gardes d'entrée et de sortie | terminé | `etape-E3` |
 | E4 | Base de données, API et sécurité | à faire | |
 | E5 | Ollama et chat protégé | à faire | |
 | E6 | Premières interfaces Streamlit | à faire | |
