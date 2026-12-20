@@ -15,7 +15,7 @@ from typing import Any
 
 import numpy as np
 
-from aegis.models.base import CATEGORIES, AttackClassifier
+from aegis.models.base import CATEGORIES, AttackClassifier, load_classifier
 
 log = logging.getLogger("aegis.guards.classifier")
 
@@ -33,9 +33,8 @@ class LoadedModel:
 
 
 def load_from_file(path: Path) -> LoadedModel:
-    import joblib
-
-    model = joblib.load(path)
+    """Charge un `model.joblib` ou le dossier d'un modèle (v2, v3 : fichiers lourds à côté)."""
+    model = load_classifier(path)
     if not isinstance(model, AttackClassifier):
         raise TypeError(f"{path} ne contient pas un AttackClassifier")
     return LoadedModel(model, f"fichier:{path.name}")
@@ -89,13 +88,22 @@ def tfidf_top_terms(model: Any, text: str, category: str, k: int = 5) -> list[st
     return [t for t in terms if len(t) >= 3][:k]
 
 
+MAX_WINDOWS = 12  # borne le coût de l'explication (ENF-01) : un seul lot de 12 textes au plus
+
+
 def sliding_window_passage(
     model: AttackClassifier, text: str, category: str, window: int = 6
 ) -> str | None:
-    """Passage dont le retrait fait le plus baisser le score (pour v2, v3 et modèles futurs)."""
+    """Passage dont le retrait fait le plus baisser le score (pour v2, v3 et modèles futurs).
+
+    Pour un long message, la fenêtre s'élargit (chevauchement de moitié conservé) pour ne jamais
+    dépasser MAX_WINDOWS fenêtres : sinon un texte de 600 mots demanderait 200 prédictions à un
+    modèle transformeur.
+    """
     tokens = _TOKEN.findall(text)
     if len(tokens) <= window:
         return text if tokens else None
+    window = max(window, -(-2 * len(tokens) // MAX_WINDOWS))
     base = model.predict_scores([text])[0][category]
     candidates = []
     starts = range(0, len(tokens) - window + 1, max(window // 2, 1))
@@ -109,9 +117,14 @@ def sliding_window_passage(
     return " ".join(tokens[s : s + window])
 
 
+def is_cheap_to_explain(model: AttackClassifier) -> bool:
+    """Vrai pour v1 : les mots TF-IDF se lisent dans le modèle, sans nouvelle prédiction."""
+    return hasattr(model, "word") and hasattr(model, "heads")
+
+
 def explain(model: AttackClassifier, text: str, category: str) -> list[str]:
     """Passages responsables du score de `category` : mots TF-IDF pour v1, sinon fenêtre."""
-    if hasattr(model, "word") and hasattr(model, "heads"):
+    if is_cheap_to_explain(model):
         return tfidf_top_terms(model, text, category)
     passage = sliding_window_passage(model, text, category)
     return [passage] if passage else []

@@ -151,21 +151,42 @@ def evaluate(
     return metrics, matrix
 
 
+def load_for_evaluation(family: str, params: dict[str, Any]) -> AttackClassifier:
+    """Modèle entraîné (models/<famille>/) ou modèle de référence externe (téléchargé)."""
+    if family == "reference":
+        from aegis.models.reference import ReferenceClassifier
+
+        ref = params["models"]["reference"]
+        return ReferenceClassifier(ref["name"], ref["revision"], ref["max_length"]).load()
+    from aegis.models.base import load_classifier
+
+    model: AttackClassifier = load_classifier(Path("models") / family)
+    return model
+
+
 def main(family: str) -> None:
-    import joblib
     import mlflow
 
     from aegis.models.registry import log_and_register
-    from aegis.models.tracking import tracking_uri, utf8_console
+    from aegis.models.tracking import (
+        EXPERIMENT,
+        mandatory_tags,
+        tracking_uri,
+        utf8_console,
+    )
 
     utf8_console()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
     log.setLevel(logging.INFO)
     params = load_params()
     ev = params["evaluation"]
+    threads = params["models"].get("v3", {}).get("train_threads")
+    if threads:
+        import torch
+
+        torch.set_num_threads(int(threads))
     model_dir = Path("models") / family
-    model = joblib.load(model_dir / "model.joblib")
-    run_id = json.loads((model_dir / "run.json").read_text(encoding="utf-8"))["run_id"]
+    model = load_for_evaluation(family, params)
     frozen = pd.read_parquet(FROZEN)
 
     metrics, matrix = evaluate(model, frozen, ev["detect_threshold"], ev["block_threshold"])
@@ -180,24 +201,37 @@ def main(family: str) -> None:
         "test": {k: v for k, v in test_metrics.items() if not k.startswith("latency")},
         "thresholds": ev,
         "n_frozen": len(frozen),
+        "n_test": len(test),
     }
-    metrics_path = REPORTS / "metrics.json"
-    metrics_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    (out_dir / "metrics.json").write_text(
-        json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n"
-    )
+    text = json.dumps(report, indent=2) + "\n"
+    (out_dir / "metrics.json").write_text(text, encoding="utf-8", newline="\n")
+    if family == "v1":  # métriques suivies par DVC (dvc metrics diff) : le modèle de base
+        (REPORTS / "metrics.json").write_text(text, encoding="utf-8", newline="\n")
     worst = worst_errors(frozen, matrix)
     worst.to_csv(out_dir / "worst_errors.csv", index=False)
     plots = save_plots(frozen, matrix, out_dir)
 
     mlflow.set_tracking_uri(tracking_uri())
-    with mlflow.start_run(run_id=run_id):
+    mlflow.set_experiment(EXPERIMENT)
+    if family == "reference":
+        run_ctx = mlflow.start_run(run_name="reference-protectai-deberta")
+    else:
+        run_id = json.loads((model_dir / "run.json").read_text(encoding="utf-8"))["run_id"]
+        run_ctx = mlflow.start_run(run_id=run_id)
+    with run_ctx:
+        if family == "reference":
+            mlflow.set_tags(mandatory_tags("reference", etape="E7"))
+            ref_params = params["models"]["reference"]
+            mlflow.log_params({f"reference.{k}": v for k, v in ref_params.items()})
         mlflow.log_metrics(metrics)
         mlflow.log_metrics({f"test_{k}": v for k, v in report["test"].items()})
         for p in [out_dir / "metrics.json", out_dir / "worst_errors.csv", *plots]:
             mlflow.log_artifact(str(p))
-        mlflow.log_artifact(str(model_dir / "model.joblib"), artifact_path="model_file")
-        version = log_and_register(model_dir / "model.joblib", family)
+        if family == "reference":
+            log.info("reference : %s", json.dumps({k: round(v, 4) for k, v in metrics.items()}))
+            return
+        artifact = model_dir if family != "v1" else model_dir / "model.joblib"
+        version = log_and_register(artifact, family)
     log.info("%s : %s", family, json.dumps({k: round(v, 4) for k, v in metrics.items()}))
     log.info("enregistré : %s version %s (alias staging)", family, version)
 

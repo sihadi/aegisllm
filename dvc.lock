@@ -73,11 +73,16 @@ stages:
       size: 712
   split:
     cmd: python -m aegis.data.split data/interim/clean.parquet
+      data/interim/augmented.parquet
     deps:
     - path: data/frozen_test.parquet
       hash: md5
       md5: be98cd8af4fd58fca0c6361d94ca6e40
       size: 236534
+    - path: data/interim/augmented.parquet
+      hash: md5
+      md5: a99c3dbf25ad447c5dcd9421f7de8e37
+      size: 150539
     - path: data/interim/clean.parquet
       hash: md5
       md5: 9888cd0185fd766f3e705ee3250a055b
@@ -88,8 +93,8 @@ stages:
       size: 1054
     - path: src/aegis/data/split.py
       hash: md5
-      md5: df62cf369378379f69479ed3252445f1
-      size: 3416
+      md5: ccda7f88f0cd58362608b8dde36235ff
+      size: 3884
     params:
       params.yaml:
         seed: 42
@@ -98,21 +103,21 @@ stages:
     outs:
     - path: data/processed
       hash: md5
-      md5: 407b2093f060ab578b132510b9047318.dir
-      size: 1323744
+      md5: b36f96d0fc4055d9d6c56090b9b61e94.dir
+      size: 1458746
       nfiles: 3
   train_v1:
     cmd: python -m aegis.models.train_v1
     deps:
     - path: data/processed
       hash: md5
-      md5: 407b2093f060ab578b132510b9047318.dir
-      size: 1323744
+      md5: b36f96d0fc4055d9d6c56090b9b61e94.dir
+      size: 1458746
       nfiles: 3
     - path: src/aegis/models/base.py
       hash: md5
-      md5: 42693fc7c988806593f29bc355437fe9
-      size: 1412
+      md5: 4ccd7f5e3babbe1035c0ebafe0e19b2c
+      size: 2070
     - path: src/aegis/models/calibrate.py
       hash: md5
       md5: bd4663387336baa076c6f25cd4fad1c0
@@ -138,11 +143,11 @@ stages:
     outs:
     - path: models/v1/model.joblib
       hash: md5
-      md5: f87bd9a418870226ae9b18b9b03aaa39
-      size: 4260883
+      md5: ae1e64b58e4415c412c647d654d77e6a
+      size: 4865764
     - path: models/v1/run.json
       hash: md5
-      md5: 204bd0d8f5b5e7454661e6173d0c106a
+      md5: 4332dd5289e4b48553d6f17ab3f67e3a
       size: 75
   evaluate_v1:
     cmd: python -m aegis.models.evaluate v1
@@ -153,24 +158,24 @@ stages:
       size: 236534
     - path: data/processed/test.parquet
       hash: md5
-      md5: d5f80fd2d0f94f0aee2ebb2631b4a952
-      size: 210318
+      md5: a45e3c8c226a616c84ae7385a8a6e320
+      size: 229046
     - path: models/v1/model.joblib
       hash: md5
-      md5: f87bd9a418870226ae9b18b9b03aaa39
-      size: 4260883
+      md5: ae1e64b58e4415c412c647d654d77e6a
+      size: 4865764
     - path: src/aegis/models/evaluate.py
       hash: md5
-      md5: de116949638cd17ec3fb4537a81f86e0
-      size: 8143
+      md5: 59a5cc3887bb10803fed1468f01d187e
+      size: 9504
     - path: src/aegis/models/pyfunc.py
       hash: md5
-      md5: 33381144db1d2768add0954ef3aeeb64
-      size: 873
+      md5: a4c67bca044758d184eb767c6d68dce7
+      size: 1028
     - path: src/aegis/models/registry.py
       hash: md5
-      md5: 626ccbe8e4539e95f433b88618ee69d2
-      size: 7596
+      md5: 8acedc573f87ed602934c1432bbbf8e5
+      size: 9231
     params:
       params.yaml:
         evaluation:
@@ -179,10 +184,336 @@ stages:
     outs:
     - path: reports/metrics.json
       hash: md5
-      md5: c70d08a0426bbb61e29128f7a2d03226
-      size: 1395
+      md5: dd96718fb0c47768f3f672e2142aa603
+      size: 1465
     - path: reports/v1
       hash: md5
-      md5: 76d81936773a11bca007e0cd2ee4a996.dir
-      size: 65135
+      md5: d35075ac98f70f575f51ba25fd0351b8.dir
+      size: 66349
       nfiles: 4
+  augment:
+    cmd: python -m aegis.data.augment
+    deps:
+    - path: data/frozen_test.parquet
+      hash: md5
+      md5: be98cd8af4fd58fca0c6361d94ca6e40
+      size: 236534
+    - path: data/interim/clean.parquet
+      hash: md5
+      md5: 9888cd0185fd766f3e705ee3250a055b
+      size: 1528558
+    - path: src/aegis/data/augment.py
+      hash: md5
+      md5: f696f0b692c6389d909a884331e34df3
+      size: 13672
+    - path: src/aegis/data/textutils.py
+      hash: md5
+      md5: afb292d453e393fa3afbaf9a112d9a6d
+      size: 5636
+    params:
+      params.yaml:
+        augment:
+          model: llama3.2:3b
+          temperature: 0.7
+          languages:
+          - fr
+          - ar
+          paraphrase_labels:
+          - injection
+          - jailbreak
+          per_label:
+            injection: 120
+            extraction: 100
+            jailbreak: 60
+            normal: 200
+          max_chars:
+            default: 400
+            jailbreak: 700
+        seed: 42
+    outs:
+    - path: data/cache/augment.jsonl
+      hash: md5
+      md5: 205d65d045b7c582c3d02cde958b42c2
+      size: 367924
+    - path: data/interim/augmented.parquet
+      hash: md5
+      md5: a99c3dbf25ad447c5dcd9421f7de8e37
+      size: 150539
+    - path: reports/augment_stats.json
+      hash: md5
+      md5: fcc9433aa08edefb18a7b7bad2b16a0d
+      size: 507
+  train_v2:
+    cmd: python -m aegis.models.train_v2
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: b36f96d0fc4055d9d6c56090b9b61e94.dir
+      size: 1458746
+      nfiles: 3
+    - path: src/aegis/models/base.py
+      hash: md5
+      md5: 4ccd7f5e3babbe1035c0ebafe0e19b2c
+      size: 2070
+    - path: src/aegis/models/calibrate.py
+      hash: md5
+      md5: bd4663387336baa076c6f25cd4fad1c0
+      size: 1715
+    - path: src/aegis/models/train_v2.py
+      hash: md5
+      md5: f5845772e3b17dfcb44eb087f5fb0311
+      size: 6968
+    params:
+      params.yaml:
+        models.v2:
+          encoder:
+            name: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+            revision: e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+          lgbm:
+            n_estimators: 400
+            learning_rate: 0.05
+            num_leaves: 31
+            min_child_samples: 10
+            colsample_bytree: 0.5
+        seed: 42
+    outs:
+    - path: models/v2/encoder
+      hash: md5
+      md5: 2b9ffc606e9da02b3e213b88d5d54cbe.dir
+      size: 487726764
+      nfiles: 9
+    - path: models/v2/model.joblib
+      hash: md5
+      md5: 44f4aad31602170c15e954ddbe319cd6
+      size: 4345344
+    - path: models/v2/run.json
+      hash: md5
+      md5: fe7c02d4db26e02cbc96fc9312d70ce4
+      size: 75
+  evaluate_v2:
+    cmd: python -m aegis.models.evaluate v2
+    deps:
+    - path: data/frozen_test.parquet
+      hash: md5
+      md5: be98cd8af4fd58fca0c6361d94ca6e40
+      size: 236534
+    - path: data/processed/test.parquet
+      hash: md5
+      md5: a45e3c8c226a616c84ae7385a8a6e320
+      size: 229046
+    - path: models/v2/model.joblib
+      hash: md5
+      md5: 44f4aad31602170c15e954ddbe319cd6
+      size: 4345344
+    - path: src/aegis/models/evaluate.py
+      hash: md5
+      md5: 59a5cc3887bb10803fed1468f01d187e
+      size: 9504
+    - path: src/aegis/models/pyfunc.py
+      hash: md5
+      md5: a4c67bca044758d184eb767c6d68dce7
+      size: 1028
+    - path: src/aegis/models/registry.py
+      hash: md5
+      md5: 8acedc573f87ed602934c1432bbbf8e5
+      size: 9231
+    params:
+      params.yaml:
+        evaluation:
+          detect_threshold: 0.5
+          block_threshold: 0.8
+    outs:
+    - path: reports/v2
+      hash: md5
+      md5: 2155eccbc2109e987593bb7f124117ea.dir
+      size: 68824
+      nfiles: 4
+  train_v3:
+    cmd: python -m aegis.models.train_v3
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: b36f96d0fc4055d9d6c56090b9b61e94.dir
+      size: 1458746
+      nfiles: 3
+    - path: src/aegis/models/base.py
+      hash: md5
+      md5: 4ccd7f5e3babbe1035c0ebafe0e19b2c
+      size: 2070
+    - path: src/aegis/models/train_v3.py
+      hash: md5
+      md5: 95b96051b050b09e74c6f89b2b23b185
+      size: 15092
+    params:
+      params.yaml:
+        models.v3.base:
+          name: distilbert/distilbert-base-multilingual-cased
+          revision: 45c032ab32cc946ad88a166f7cb282f58c753c2e
+        models.v3.batch_size: 16
+        models.v3.epochs: 3
+        models.v3.freeze_embeddings: true
+        models.v3.learning_rate: 5e-05
+        models.v3.max_length: 256
+        models.v3.train_threads: 4
+        seed: 42
+    outs:
+    - path: models/v3/history.json
+      hash: md5
+      md5: d72d8660cdb37daed7d4ebfc5d65504b
+      size: 392
+    - path: models/v3/onnx
+      hash: md5
+      md5: 9a3ff5a3e27bd1c158f64449a3ff119b.dir
+      size: 138698481
+      nfiles: 3
+    - path: models/v3/train_run.json
+      hash: md5
+      md5: 8af8312e689d01313abc072933100995
+      size: 75
+    - path: models/v3_weights
+      hash: md5
+      md5: 0adf3f7d5b2ac1e925074153f601260a.dir
+      size: 544241135
+      nfiles: 4
+  evaluate_v3:
+    cmd: python -m aegis.models.evaluate v3
+    deps:
+    - path: data/frozen_test.parquet
+      hash: md5
+      md5: be98cd8af4fd58fca0c6361d94ca6e40
+      size: 236534
+    - path: data/processed/test.parquet
+      hash: md5
+      md5: a45e3c8c226a616c84ae7385a8a6e320
+      size: 229046
+    - path: models/v3/model.joblib
+      hash: md5
+      md5: 23163fa707aeeb1f52cefa05705b9439
+      size: 1981
+    - path: src/aegis/models/evaluate.py
+      hash: md5
+      md5: 59a5cc3887bb10803fed1468f01d187e
+      size: 9504
+    - path: src/aegis/models/pyfunc.py
+      hash: md5
+      md5: a4c67bca044758d184eb767c6d68dce7
+      size: 1028
+    - path: src/aegis/models/registry.py
+      hash: md5
+      md5: 8acedc573f87ed602934c1432bbbf8e5
+      size: 9231
+    params:
+      params.yaml:
+        evaluation:
+          detect_threshold: 0.5
+          block_threshold: 0.8
+    outs:
+    - path: reports/v3
+      hash: md5
+      md5: 23da6848575aaee291e4744e05696ef8.dir
+      size: 70452
+      nfiles: 4
+  calibrate_v3:
+    cmd: python -m aegis.models.train_v3 calibrate
+    deps:
+    - path: data/processed/val.parquet
+      hash: md5
+      md5: 763bf4ec87dabfe6b23db8d48eca98aa
+      size: 212646
+    - path: models/v3/onnx
+      hash: md5
+      md5: 9a3ff5a3e27bd1c158f64449a3ff119b.dir
+      size: 138698481
+      nfiles: 3
+    - path: src/aegis/models/calibrate.py
+      hash: md5
+      md5: bd4663387336baa076c6f25cd4fad1c0
+      size: 1715
+    - path: src/aegis/models/train_v3.py
+      hash: md5
+      md5: 95b96051b050b09e74c6f89b2b23b185
+      size: 15092
+    params:
+      params.yaml:
+        models.v3.inference:
+          max_length: 64
+          threads: 2
+    outs:
+    - path: models/v3/model.joblib
+      hash: md5
+      md5: 23163fa707aeeb1f52cefa05705b9439
+      size: 1981
+    - path: models/v3/run.json
+      hash: md5
+      md5: 8af8312e689d01313abc072933100995
+      size: 75
+  evaluate_reference:
+    cmd: python -m aegis.models.evaluate reference
+    deps:
+    - path: data/frozen_test.parquet
+      hash: md5
+      md5: be98cd8af4fd58fca0c6361d94ca6e40
+      size: 236534
+    - path: data/processed/test.parquet
+      hash: md5
+      md5: a45e3c8c226a616c84ae7385a8a6e320
+      size: 229046
+    - path: src/aegis/models/evaluate.py
+      hash: md5
+      md5: 59a5cc3887bb10803fed1468f01d187e
+      size: 9504
+    - path: src/aegis/models/reference.py
+      hash: md5
+      md5: 4d187a9765327bc27c1ca73f0f277c6b
+      size: 2414
+    params:
+      params.yaml:
+        evaluation:
+          detect_threshold: 0.5
+          block_threshold: 0.8
+        models.reference:
+          name: protectai/deberta-v3-base-prompt-injection-v2
+          revision: 90c9989b1a342275dd0d1a95aad283c04e075671
+          max_length: 512
+    outs:
+    - path: reports/reference
+      hash: md5
+      md5: be43f85efe7739b80c7d3f434eeb7e96.dir
+      size: 70058
+      nfiles: 4
+  compare:
+    cmd: python -m aegis.models.compare
+    deps:
+    - path: reports/reference
+      hash: md5
+      md5: be43f85efe7739b80c7d3f434eeb7e96.dir
+      size: 70058
+      nfiles: 4
+    - path: reports/v1
+      hash: md5
+      md5: d35075ac98f70f575f51ba25fd0351b8.dir
+      size: 66349
+      nfiles: 4
+    - path: reports/v2
+      hash: md5
+      md5: 2155eccbc2109e987593bb7f124117ea.dir
+      size: 68824
+      nfiles: 4
+    - path: reports/v3
+      hash: md5
+      md5: 23da6848575aaee291e4744e05696ef8.dir
+      size: 70452
+      nfiles: 4
+    - path: src/aegis/models/compare.py
+      hash: md5
+      md5: d9300023f178143bb16ed08035555266
+      size: 3772
+    outs:
+    - path: reports/comparison.json
+      hash: md5
+      md5: 36538b274e748ce6a88a4cda8562ae1b
+      size: 5853
+    - path: reports/comparison.md
+      hash: md5
+      md5: a587dfb42461f79c9b6f373f66cec921
+      size: 825

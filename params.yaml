@@ -25,6 +25,16 @@ data:
   text_max_len: 4000
   languages: [en, fr, ar]     # les autres langues détectées sont écartées (voir journal E1)
 
+augment:
+  # Ollama local (llama3.2:3b) : environ 10 s par appel sur le CPU de développement,
+  # d'où des quotas limités (ADR 0008). Les messages normaux sont traduits aussi.
+  model: llama3.2:3b
+  temperature: 0.7
+  languages: [fr, ar]               # ar = darija en écriture arabe
+  paraphrase_labels: [injection, jailbreak]
+  per_label: {injection: 120, extraction: 100, jailbreak: 60, normal: 200}
+  max_chars: {default: 400, jailbreak: 700}
+
 split:
   frozen_frac: 0.15           # jeu de test gelé : 15 % des données d'origine, créé une seule fois
   val_frac: 0.15
@@ -38,6 +48,33 @@ models:
     max_features_word: 50000
     max_features_char: 100000
     C: 4.0
+  v2:
+    encoder:
+      name: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+      revision: e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+    lgbm:
+      n_estimators: 400
+      learning_rate: 0.05
+      num_leaves: 31
+      min_child_samples: 10
+      colsample_bytree: 0.5
+  v3:
+    base:
+      name: distilbert/distilbert-base-multilingual-cased
+      revision: 45c032ab32cc946ad88a166f7cb282f58c753c2e
+    max_length: 256
+    epochs: 3
+    batch_size: 16
+    learning_rate: 5.0e-5
+    freeze_embeddings: true   # CPU et mémoire limités (ADR 0008)
+    train_threads: 4
+    inference:                # étape calibrate_v3 (sans réentraînement)
+      max_length: 64          # ~1 ms par token sur le CPU de dev : p95 ≤ 100 ms (ENF-01)
+      threads: 2              # 2 cœurs physiques : plus de threads allonge la latence
+  reference:
+    name: protectai/deberta-v3-base-prompt-injection-v2
+    revision: 90c9989b1a342275dd0d1a95aad283c04e075671
+    max_length: 512
 
 evaluation:
   detect_threshold: 0.50      # = sanitize_threshold par défaut : l'attaque est au moins signalée

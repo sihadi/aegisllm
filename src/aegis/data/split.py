@@ -3,6 +3,10 @@
 - Stratification par (label, language).
 - Découpage par groupe `parent_id` : un texte et ses versions augmentées restent ensemble.
 - Les textes du jeu gelé (et leurs variantes) n'entrent jamais dans train / val / test.
+- Les paraphrases anglaises produites par le LLM ne servent qu'à l'entraînement : leur label
+  n'est pas garanti (une paraphrase peut perdre l'attaque), elles ne doivent donc pas fausser
+  la calibration (val) ni l'évaluation (test). Les traductions, elles, restent avec leur groupe :
+  elles servent à mesurer le recall par langue (ADR 0008).
 
 Usage : python -m aegis.data.split data/interim/clean.parquet [autres .parquet…]
 """
@@ -53,9 +57,10 @@ def split(
     rest = pool[~pool["parent_id"].isin(test_ids)]
     # val_frac est exprimé par rapport au total du pool : on corrige pour le reste.
     val_ids = stratified_group_sample(rest, val_frac / (1 - test_frac), seed + 1)
+    paraphrase = (pool["source"] == "augment") & (pool["language"] == "en")
     parts = {
-        "test": pool[pool["parent_id"].isin(test_ids)],
-        "val": rest[rest["parent_id"].isin(val_ids)],
+        "test": pool[pool["parent_id"].isin(test_ids) & ~paraphrase],
+        "val": rest[rest["parent_id"].isin(val_ids) & ~paraphrase.loc[rest.index]],
         "train": rest[~rest["parent_id"].isin(val_ids)],
     }
     return {k: v.sort_values("id").reset_index(drop=True) for k, v in parts.items()}

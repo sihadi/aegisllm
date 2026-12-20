@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from pathlib import Path
+from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
 import pandas as pd
@@ -41,3 +42,23 @@ def scores_to_dicts(matrix: np.ndarray) -> list[dict[str, float]]:
 def risk(scores: dict[str, float]) -> float:
     """Score de risque global : maximum des catégories d'attaque."""
     return max(scores[c] for c in CATEGORIES)
+
+
+MODEL_FILE = "model.joblib"
+
+
+def load_classifier(path: Path) -> Any:
+    """Charge un classifieur enregistré : fichier `model.joblib` ou dossier qui le contient.
+
+    v2 et v3 gardent leurs fichiers lourds (encodeur, modèle ONNX) à côté de `model.joblib` ;
+    leur méthode `attach(dossier)` les recharge. v1 tient dans le seul fichier joblib.
+    """
+    import joblib
+
+    path = Path(path)
+    folder, file = (path, path / MODEL_FILE) if path.is_dir() else (path.parent, path)
+    model = joblib.load(file)
+    attach = getattr(model, "attach", None)
+    if callable(attach):
+        attach(folder)
+    return model

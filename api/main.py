@@ -24,10 +24,12 @@ from aegis.monitoring.tracing import Tracer, make_tracer
 from api.errors import install_error_handlers
 from api.limits import limiter
 from api.middleware import RequestContextMiddleware
-from api.routers import analyze, audit, auth, chat, feedback, health, monitoring
+from api.routers import analyze, audit, auth, chat, feedback, health, models, monitoring
 from api.services import (
     GuardService,
+    MlflowRegistry,
     ModelHolder,
+    RegistryService,
     default_loader,
     default_probe,
     make_assistant,
@@ -45,6 +47,7 @@ ROUTERS = (
     health.router,
     monitoring.router,
     audit.router,
+    models.router,
 )
 log = get_logger("aegis.api")
 
@@ -69,10 +72,14 @@ def create_app(
     assistant: AssistantRH | None = None,
     tracer: Tracer | None = None,
     names: NameDetector | None = None,
+    registry: RegistryService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     holder = model_holder or ModelHolder(
-        default_loader(settings), settings.model_reload_seconds, default_probe(settings)
+        default_loader(settings),
+        settings.model_reload_seconds,
+        default_probe(settings),
+        background=True,
     )
 
     @asynccontextmanager
@@ -108,6 +115,7 @@ def create_app(
         settings.langfuse_secret_key.get_secret_value(),
     )
     app.state.names = names or name_detector()
+    app.state.registry = registry or MlflowRegistry()
 
     install_error_handlers(app)
     app.add_middleware(

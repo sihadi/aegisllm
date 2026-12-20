@@ -20,6 +20,7 @@ htmlcov/
 /data/interim
 /data/processed
 /data/behavior
+/data/cache
 /models/*
 !/models/.gitkeep
 mlruns/
@@ -28,6 +29,9 @@ mlruns/
 !/reports/.gitkeep
 !/reports/data_stats.json
 !/reports/metrics.json
+!/reports/augment_stats.json
+!/reports/comparison.md
+!/reports/comparison.json
 # Divers
 .DS_Store
 .idea/

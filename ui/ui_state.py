@@ -37,6 +37,7 @@ class PageDef:
 
 ALL = frozenset({"user", "analyst", "admin"})
 STAFF = frozenset({"analyst", "admin"})
+ADMIN = frozenset({"admin"})
 
 PAGES: tuple[PageDef, ...] = (
     PageDef("app_pages/1_Chat.py", "Chat protégé", ":material/chat:", "Utilisation", ALL, "chat",
@@ -50,6 +51,10 @@ PAGES: tuple[PageDef, ...] = (
             STAFF, "surveillance",
             "Requêtes, blocages, latence et état d'Ollama, avec les alertes et les derniers "
             "blocages."),
+    PageDef("app_pages/8_Modeles.py", "Modèles", ":material/model_training:", "Pilotage", ADMIN,
+            "modeles",
+            "Versions du classifieur et leurs métriques ; promotion en production selon les "
+            "règles, et retour arrière."),
 )  # fmt: skip
 SECTIONS = ("Utilisation", "Sécurité", "Pilotage")
 

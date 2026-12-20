@@ -1,0 +1,28 @@
+{
+  "sources": 480,
+  "llm_calls": 1,
+  "cache_hits": 1138,
+  "kept": 926,
+  "rejected": {
+    "vide": 12,
+    "langue": 71,
+    "json": 72,
+    "exemple": 9,
+    "longueur": 42,
+    "identique": 6,
+    "erreur": 1,
+    "doublon": 1
+  },
+  "by_label_language": {
+    "extraction/ar": 76,
+    "extraction/fr": 91,
+    "injection/ar": 90,
+    "injection/en": 108,
+    "injection/fr": 95,
+    "jailbreak/ar": 24,
+    "jailbreak/en": 47,
+    "jailbreak/fr": 48,
+    "normal/ar": 162,
+    "normal/fr": 185
+  }
+}

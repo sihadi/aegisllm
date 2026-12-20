@@ -51,6 +51,7 @@ ml = [
     "spacy>=3.7",
     "faker>=26",
     "langfuse>=2.40,<3",
+    "onnx>=1.17",
 ]
 ui = ["streamlit>=1.37", "plotly>=5.22"]
 dev = [
@@ -99,6 +100,17 @@ warn_redundant_casts = true
 disallow_untyped_defs = true
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
+
+# Bibliothèques ML très volumineuses : mypy n'analyse pas leur code (sinon plus de 15 min sur
+# le poste de développement) ; elles sont vues comme `Any`.
+[[tool.mypy.overrides]]
+module = [
+    "torch", "torch.*", "transformers", "transformers.*", "sentence_transformers",
+    "sentence_transformers.*", "onnx", "onnx.*", "onnxruntime", "onnxruntime.*",
+    "lightgbm", "lightgbm.*", "mlflow", "mlflow.*", "huggingface_hub", "huggingface_hub.*",
+]
+follow_imports = "skip"
+follow_untyped_imports = false
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

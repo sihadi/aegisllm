@@ -29,12 +29,32 @@ stages:
       - reports/data_stats.json:
           cache: false
 
+  augment:
+    # Appelle Ollama ; le cache (persist) évite de redemander une traduction déjà faite.
+    cmd: python -m aegis.data.augment
+    deps:
+      - src/aegis/data/augment.py
+      - src/aegis/data/textutils.py
+      - data/interim/clean.parquet
+      - data/frozen_test.parquet
+    params:
+      - seed
+      - augment
+    outs:
+      - data/interim/augmented.parquet
+      - data/cache/augment.jsonl:
+          persist: true
+    metrics:
+      - reports/augment_stats.json:
+          cache: false
+
   split:
-    cmd: python -m aegis.data.split data/interim/clean.parquet
+    cmd: python -m aegis.data.split data/interim/clean.parquet data/interim/augmented.parquet
     deps:
       - src/aegis/data/split.py
       - src/aegis/data/schemas.py
       - data/interim/clean.parquet
+      - data/interim/augmented.parquet
       - data/frozen_test.parquet
     params:
       - seed
@@ -73,4 +93,112 @@ stages:
       - reports/v1
     metrics:
       - reports/metrics.json:
+          cache: false
+
+  train_v2:
+    cmd: python -m aegis.models.train_v2
+    deps:
+      - src/aegis/models/train_v2.py
+      - src/aegis/models/base.py
+      - src/aegis/models/calibrate.py
+      - data/processed
+    params:
+      - seed
+      - models.v2
+    outs:
+      - models/v2/model.joblib
+      - models/v2/encoder
+      - models/v2/run.json:
+          cache: false
+
+  evaluate_v2:
+    cmd: python -m aegis.models.evaluate v2
+    deps:
+      - src/aegis/models/evaluate.py
+      - src/aegis/models/registry.py
+      - src/aegis/models/pyfunc.py
+      - models/v2/model.joblib
+      - data/frozen_test.parquet
+      - data/processed/test.parquet
+    params:
+      - evaluation
+    outs:
+      - reports/v2
+
+  train_v3:
+    cmd: python -m aegis.models.train_v3
+    deps:
+      - src/aegis/models/train_v3.py
+      - src/aegis/models/base.py
+      - data/processed
+    params:
+      - seed
+      - models.v3.base
+      - models.v3.max_length
+      - models.v3.epochs
+      - models.v3.batch_size
+      - models.v3.learning_rate
+      - models.v3.freeze_embeddings
+      - models.v3.train_threads
+    outs:
+      - models/v3/onnx
+      - models/v3_weights
+      - models/v3/history.json:
+          cache: false
+      - models/v3/train_run.json:
+          cache: false
+
+  calibrate_v3:
+    cmd: python -m aegis.models.train_v3 calibrate
+    deps:
+      - src/aegis/models/train_v3.py
+      - src/aegis/models/calibrate.py
+      - models/v3/onnx
+      - data/processed/val.parquet
+    params:
+      - models.v3.inference
+    outs:
+      - models/v3/model.joblib
+      - models/v3/run.json:
+          cache: false
+
+  evaluate_v3:
+    cmd: python -m aegis.models.evaluate v3
+    deps:
+      - src/aegis/models/evaluate.py
+      - src/aegis/models/registry.py
+      - src/aegis/models/pyfunc.py
+      - models/v3/model.joblib
+      - data/frozen_test.parquet
+      - data/processed/test.parquet
+    params:
+      - evaluation
+    outs:
+      - reports/v3
+
+  evaluate_reference:
+    cmd: python -m aegis.models.evaluate reference
+    deps:
+      - src/aegis/models/evaluate.py
+      - src/aegis/models/reference.py
+      - data/frozen_test.parquet
+      - data/processed/test.parquet
+    params:
+      - evaluation
+      - models.reference
+    outs:
+      - reports/reference
+
+  compare:
+    cmd: python -m aegis.models.compare
+    deps:
+      - src/aegis/models/compare.py
+      - reports/v1
+      - reports/v2
+      - reports/v3
+      - reports/reference
+    outs:
+      - reports/comparison.md:
+          cache: false
+      - reports/comparison.json:
           cache: false

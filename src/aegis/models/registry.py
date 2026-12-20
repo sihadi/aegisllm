@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,13 +27,23 @@ log = logging.getLogger("aegis.models.registry")
 
 MAX_FALSE_BLOCK_INCREASE = 0.002  # 0,2 point
 MAX_P95_MS = 100.0
-AUDIT_FILE = Path("reports/audit_promotions.jsonl")  # remplacé par la table audit_log à l'E4
+# Journal des promotions faites en ligne de commande (CI). Depuis l'API, elles vont dans la
+# table audit_log (api/routers/models.py) : `audit=None` et l'appelant écrit lui-même.
+AUDIT_FILE = Path("reports/audit_promotions.jsonl")
+Audit = Callable[[str, str | None, str | None, dict[str, Any]], None]
+
+
+class RegistryError(Exception):
+    """Action impossible sur le registre (pas de staging, pas de version précédente…)."""
 
 
 @dataclass(frozen=True)
 class PromotionDecision:
     promote: bool
     reasons: list[str]
+    candidate: str | None = None  # version candidate
+    previous: str | None = None  # version en production avant l'appel
+    applied: bool = False  # alias production effectivement déplacé
 
 
 def decide_promotion(
@@ -118,40 +129,51 @@ def _audit(action: str, before: str | None, after: str | None, details: dict[str
 
 
 def promote(
-    version: str | None = None, force: bool = False, actor: str = "cli"
+    version: str | None = None,
+    force: bool = False,
+    actor: str = "cli",
+    audit: Audit | None = None,
 ) -> PromotionDecision:
+    """Applique les règles de promotion ; `audit` par défaut : fichier AUDIT_FILE."""
+    audit = _audit if audit is None else audit
     client = _client()
     candidate = version or _alias_version(client, "staging")
     if candidate is None:
-        raise SystemExit("aucune version en staging")
+        raise RegistryError("aucune version en staging")
     current = _alias_version(client, "production")
     decision = decide_promotion(
         _version_metrics(client, candidate), _version_metrics(client, current) if current else None
     )
-    if decision.promote or force:
+    applied = decision.promote or force
+    if applied:
         if current and current != candidate:
             client.set_model_version_tag(
                 REGISTERED_MODEL, candidate, "previous_production", current
             )
         client.set_registered_model_alias(REGISTERED_MODEL, "production", candidate)
-    action = "model.promote" if (decision.promote or force) else "model.promote_refused"
-    _audit(
+    action = "model.promote" if applied else "model.promote_refused"
+    audit(
         action, current, candidate, {"actor": actor, "forced": force, "reasons": decision.reasons}
     )
     log.info("%s v%s : %s", action, candidate, "; ".join(decision.reasons))
-    return decision
+    return PromotionDecision(decision.promote, decision.reasons, candidate, current, applied)
 
 
-def rollback(actor: str = "cli") -> str:
+def no_audit(action: str, before: str | None, after: str | None, details: dict[str, Any]) -> None:
+    """À passer en `audit` quand l'appelant journalise lui-même (API : table audit_log)."""
+
+
+def rollback(actor: str = "cli", audit: Audit | None = None) -> str:
+    audit = _audit if audit is None else audit
     client = _client()
     current = _alias_version(client, "production")
     if current is None:
-        raise SystemExit("aucun modèle en production")
+        raise RegistryError("aucun modèle en production")
     previous = client.get_model_version(REGISTERED_MODEL, current).tags.get("previous_production")
     if not previous:
-        raise SystemExit(f"la version {current} n'a pas de version précédente")
+        raise RegistryError(f"la version {current} n'a pas de version précédente")
     client.set_registered_model_alias(REGISTERED_MODEL, "production", previous)
-    _audit("model.rollback", current, previous, {"actor": actor})
+    audit("model.rollback", current, previous, {"actor": actor})
     log.info("retour arrière : production v%s -> v%s", current, previous)
     return str(previous)
 
@@ -173,6 +195,12 @@ def list_versions() -> list[dict[str, Any]]:
                 "recall": metrics.get("recall"),
                 "false_block_rate": metrics.get("false_block_rate"),
                 "latency_p95_ms": metrics.get("latency_p95_ms"),
+                "f1_macro": metrics.get("f1_macro"),
+                "roc_auc": metrics.get("roc_auc"),
+                "recall_lang_fr": metrics.get("test_recall_lang_fr"),
+                "recall_lang_ar": metrics.get("test_recall_lang_ar"),
+                "previous_production": mv.tags.get("previous_production"),
+                "created_at": int(mv.creation_timestamp or 0),
             }
         )
     return sorted(rows, key=lambda r: int(r["version"]))
@@ -192,6 +220,13 @@ def main() -> None:
     p.add_argument("--force", action="store_true")
     sub.add_parser("rollback")
     args = parser.parse_args()
+    try:
+        run_cli(args)
+    except RegistryError as exc:
+        raise SystemExit(str(exc)) from exc
+
+
+def run_cli(args: argparse.Namespace) -> None:
     if args.cmd == "list":
         print(json.dumps(list_versions(), indent=2))
     elif args.cmd == "promote":

@@ -100,6 +100,18 @@ class ApiClient:
         )
         return result
 
+    def models(self, token: str) -> dict[str, Any]:
+        result: dict[str, Any] = self._request("GET", "/models", token)
+        return result
+
+    def promote_model(self, token: str, version: str) -> dict[str, Any]:
+        result: dict[str, Any] = self._request("POST", f"/models/{version}/promote", token)
+        return result
+
+    def rollback_model(self, token: str) -> dict[str, Any]:
+        result: dict[str, Any] = self._request("POST", "/models/rollback", token)
+        return result
+
     def health_details(self, token: str) -> dict[str, Any]:
         result: dict[str, Any] = self._request("GET", "/health/details", token)
         return result

@@ -46,16 +46,65 @@ def send_chat(page: Page, message: str, expected_reports: int) -> None:
 
 
 def shot(page: Page, name: str) -> None:
+    # Fin de l'exécution du script Streamlit : sinon les éléments périmés sont grisés.
+    expect(page.get_by_test_id("stStatusWidget")).to_have_count(0, timeout=120_000)
+    expect(page.locator('[data-stale="true"]')).to_have_count(0, timeout=120_000)
     page.wait_for_timeout(1500)  # fin des animations (graphiques, badges)
     path = OUT / name
     page.screenshot(path=str(path), full_page=True)
     print("capture :", path)
 
 
+def confirm_dialog(page: Page, open_label: str, confirm_label: str, done_text: str) -> None:
+    page.get_by_role("button", name=open_label).click()
+    page.get_by_role("dialog").get_by_role("button", name=confirm_label).click()
+    expect(page.get_by_role("dialog")).to_have_count(0, timeout=120_000)
+    expect(page.get_by_test_id("stAlert").filter(has_text=done_text)).to_be_visible(timeout=30_000)
+
+
+def wait_model_loaded(page: Page, serving_prefix: str) -> None:
+    """L'API charge le modèle en arrière-plan (jusqu'à plusieurs minutes pour v3) : on recharge
+    la page jusqu'à ce que la garde serve `serving_prefix` et que le chargement soit fini."""
+    for _ in range(90):
+        goto_page(page, "Modèles")  # pas page.reload() : il fermerait la session Streamlit
+        expect(page.get_by_text("Versions", exact=True)).to_be_visible(timeout=60_000)
+        loading = page.get_by_text("Chargement du nouveau modèle en cours").count() > 0
+        if not loading and page.get_by_text(serving_prefix).count() > 0:
+            return
+        page.wait_for_timeout(10_000)
+    raise TimeoutError(f"modèle {serving_prefix} toujours pas chargé")
+
+
+def models_demo(page: Page, version: str) -> None:
+    """Page Modèles (EF-15) : promotion de `version`, retour arrière, puis nouvelle promotion.
+
+    Agit sur le vrai registre MLflow : l'API recharge le modèle à chaque étape, sans redémarrer.
+    """
+    goto_page(page, "Modèles")
+    expect(page.get_by_text("Versions", exact=True)).to_be_visible(timeout=60_000)
+    shot(page, "08_modeles.png")
+    page.get_by_label("Version à promouvoir").click()
+    page.get_by_role("option", name=f"Version {version}").first.click()
+    confirm_dialog(page, "Promouvoir…", "Promouvoir", f"Version {version} en production")
+    shot(page, "09_promotion.png")
+    wait_model_loaded(page, f"@{version}")
+    shot(page, "09b_promotion_chargee.png")
+    confirm_dialog(page, "Revenir en arrière…", "Revenir en arrière", "Retour arrière effectué")
+    wait_model_loaded(page, "v1@")
+    shot(page, "10_retour_arriere.png")
+    page.get_by_label("Version à promouvoir").click()
+    page.get_by_role("option", name=f"Version {version}").first.click()
+    confirm_dialog(page, "Promouvoir…", "Promouvoir", f"Version {version} en production")
+    wait_model_loaded(page, f"@{version}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://localhost:8501")
     parser.add_argument("--channel", default="msedge", help="msedge ou chrome")
+    parser.add_argument(
+        "--promote", metavar="VERSION", help="seulement la page Modèles : promouvoir VERSION"
+    )
     args = parser.parse_args()
     s = get_settings()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -64,6 +113,12 @@ def main() -> None:
         browser = pw.chromium.launch(channel=args.channel, headless=True)
         # Grande hauteur : Streamlit fait défiler son propre conteneur, pas la page.
         context = browser.new_context(viewport={"width": 1440, "height": 1700}, locale="fr-FR")
+        if args.promote:
+            page = context.new_page()
+            login(page, args.url, "admin", s.demo_admin_password.get_secret_value())
+            models_demo(page, args.promote)
+            browser.close()
+            return
 
         page = context.new_page()
         page.goto(args.url)

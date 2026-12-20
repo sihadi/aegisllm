@@ -11,7 +11,9 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Protocol
 
 from aegis.config import Settings
 from aegis.guards.classifier import LoadedModel, explain, load_from_file, load_production
@@ -62,14 +64,27 @@ def default_probe(settings: Settings) -> Probe | None:
 
 
 class ModelHolder:
-    """Garde le modèle courant et le recharge si la version de production a changé."""
+    """Garde le modèle courant et le recharge si la version de production a changé.
+
+    `background=True` (API) : un changement d'alias est chargé dans un fil séparé. Télécharger
+    un modèle v3 depuis MLflow peut prendre plusieurs minutes ; pendant ce temps, l'ancien
+    modèle continue de servir et aucune requête n'attend.
+    """
 
     def __init__(
-        self, loader: Loader, reload_seconds: float = 60.0, probe: Probe | None = None
+        self,
+        loader: Loader,
+        reload_seconds: float = 60.0,
+        probe: Probe | None = None,
+        background: bool = False,
     ) -> None:
         self._loader = loader
         self._probe = probe
         self._reload_seconds = reload_seconds
+        self._background = background
+        self._worker: threading.Thread | None = None
+        self._worker_lock = threading.Lock()
+        self._pending = False
         self._lock = threading.Lock()
         self._model: LoadedModel | None = None
         self._checked_at = 0.0
@@ -98,12 +113,43 @@ class ModelHolder:
             self._model, self.last_error = new, None
             return self._model
 
+    @property
+    def reloading(self) -> bool:
+        return self._worker is not None and self._worker.is_alive()
+
+    def refresh(self) -> None:
+        """Recharge maintenant : dans un fil séparé si `background`, sinon tout de suite."""
+        if not self._background:
+            self.load()
+            return
+        with self._worker_lock:
+            if self.reloading:
+                # L'alias a encore changé pendant le chargement : un tour de plus à la fin.
+                self._pending = True
+                return
+            self._checked_at = time.monotonic()
+            self._worker = threading.Thread(target=self._run, name="model-reload", daemon=True)
+            self._worker.start()
+
+    def _run(self) -> None:
+        while True:
+            self.load()
+            with self._worker_lock:
+                if not self._pending:
+                    return
+                self._pending = False
+
+    def wait(self, timeout: float | None = None) -> None:
+        """Attend la fin d'un rechargement en cours (tests, arrêt propre)."""
+        if self._worker is not None:
+            self._worker.join(timeout)
+
     def maybe_reload(self) -> None:
         """Sans modèle : nouvel essai de chargement. Avec : recharge si l'alias a changé."""
         if time.monotonic() - self._checked_at < self._reload_seconds:
             return
         if self._model is None:
-            self.load()
+            self.refresh()
             return
         if self._probe is None:
             self._checked_at = time.monotonic()
@@ -115,7 +161,62 @@ class ModelHolder:
             changed = False
         self._checked_at = time.monotonic()
         if changed:
-            self.load()
+            self.refresh()
+
+
+# --------------------------------------------------------------------------- registre (EF-15)
+@dataclass
+class RegistryAction:
+    """Résultat d'une promotion ou d'un retour arrière, à écrire dans audit_log."""
+
+    action: str  # model.promote, model.promote_refused, model.rollback
+    before: str | None
+    after: str | None
+    reasons: list[str] = field(default_factory=list)
+
+    @property
+    def applied(self) -> bool:
+        return self.action != "model.promote_refused"
+
+
+class RegistryService(Protocol):
+    def list_versions(self) -> list[dict[str, Any]]: ...
+
+    def promote(self, version: str, actor: str) -> RegistryAction: ...
+
+    def rollback(self, actor: str) -> RegistryAction: ...
+
+
+class MlflowRegistry:
+    """Registre MLflow (aegis.models.registry) ; l'API journalise elle-même dans audit_log.
+
+    Pas de `--force` depuis l'API : une promotion qui ne respecte pas les règles de la section
+    9.3 est refusée (le forçage reste possible en ligne de commande, et il est journalisé).
+    """
+
+    def list_versions(self) -> list[dict[str, Any]]:
+        from aegis.models import registry
+
+        return registry.list_versions()
+
+    def promote(self, version: str, actor: str) -> RegistryAction:
+        from aegis.models import registry
+
+        d = registry.promote(version, force=False, actor=actor, audit=registry.no_audit)
+        action = "model.promote" if d.applied else "model.promote_refused"
+        return RegistryAction(action, d.previous, d.candidate, list(d.reasons))
+
+    def rollback(self, actor: str) -> RegistryAction:
+        from aegis.models import registry
+
+        seen: list[tuple[str | None, str | None]] = []
+
+        def capture(action: str, before: str | None, after: str | None, _: Any) -> None:
+            seen.append((before, after))
+
+        registry.rollback(actor=actor, audit=capture)
+        before, after = seen[-1]
+        return RegistryAction("model.rollback", before, after)
 
 
 class GuardService:

@@ -28,6 +28,7 @@ ERRORS: dict[int | str, dict[str, Any]] = {
         401: "Non authentifié",
         403: "Rôle insuffisant ou utilisateur bloqué",
         404: "Introuvable",
+        409: "Action refusée par une règle (promotion, retour arrière)",
         413: "Message de plus de 4 000 caractères ou requête de plus de 64 Ko",
         429: "Limite de débit atteinte",
         503: "Service indisponible",
@@ -270,3 +271,38 @@ class AlertOut(BaseModel):
     severity: str = Field(examples=["critical"])
     message: str
     acknowledged: bool
+
+
+# --------------------------------------------------------------------------- modèles (EF-15)
+class ModelVersionOut(BaseModel):
+    version: str = Field(examples=["3"])
+    family: str | None = Field(examples=["v2"])
+    aliases: list[str] = Field(examples=[["production"]])
+    recall: float | None
+    false_block_rate: float | None
+    latency_p95_ms: float | None
+    f1_macro: float | None = None
+    roc_auc: float | None = None
+    recall_lang_fr: float | None = None
+    recall_lang_ar: float | None = None
+    previous_production: str | None = None
+    created_at: int | None = Field(None, description="Horodatage MLflow (ms)")
+
+
+class ModelsResponse(BaseModel):
+    serving: str | None = Field(examples=["v2@3"], description="Modèle utilisé par la garde")
+    loading: bool = Field(False, description="Nouveau modèle production en cours de chargement")
+    versions: list[ModelVersionOut]
+
+
+class ModelActionResponse(BaseModel):
+    action: str = Field(examples=["model.promote"])
+    version: str = Field(examples=["3"], description="Version désormais en production")
+    previous: str | None = Field(examples=["2"])
+    reasons: list[str] = []
+    serving: str | None = Field(
+        examples=["v2@3"], description="Modèle servi par la garde au moment de la réponse"
+    )
+    loading: bool = Field(
+        False, description="Nouveau modèle en cours de chargement ; l'ancien sert en attendant"
+    )

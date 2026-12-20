@@ -125,3 +125,35 @@ def test_model_holder_retries_when_no_model() -> None:
     holder = ModelHolder(loader, reload_seconds=0)
     assert holder.load() is None and holder.last_error == "FileNotFoundError"
     assert holder.model is not None  # nouvel essai au prochain accès
+
+
+@pytest.mark.req("EF-15")
+def test_model_holder_reloads_in_background_without_blocking() -> None:
+    import threading
+
+    gate, current, loads = threading.Event(), {"version": "1"}, []
+
+    def loader() -> LoadedModel:
+        version = current["version"]
+        if loads:  # rechargements : lents, comme un téléchargement depuis MLflow
+            gate.wait(5)
+        loads.append(version)
+        return LoadedModel(_Model("v1"), version)  # type: ignore[arg-type]
+
+    holder = ModelHolder(loader, reload_seconds=3600, background=True)
+    holder.load()
+    current["version"] = "2"
+    holder.refresh()
+    assert holder.reloading
+    assert holder.model.registry_version == "1"  # l'ancien modèle sert pendant le chargement
+    current["version"] = "1"
+    holder.refresh()  # retour arrière pendant le chargement : un tour de plus
+    gate.set()
+    holder.wait(5)
+    for _ in range(50):
+        if not holder.reloading:
+            break
+        holder.wait(0.1)
+    assert loads == ["1", "2", "1"]
+    final = holder.model
+    assert not holder.reloading and final is not None and final.registry_version == "1"

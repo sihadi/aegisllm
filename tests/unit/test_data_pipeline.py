@@ -138,6 +138,8 @@ def _synthetic(n_per_label: int = 40) -> pd.DataFrame:
     aug["id"] = aug["text"].map(text_id)
     aug["is_augmented"] = True
     aug["source"] = "augment"
+    # Moitié traductions (fr), moitié paraphrases anglaises.
+    aug["language"] = ["fr" if i % 2 else "en" for i in range(len(aug))]
     return pd.concat([df, aug], ignore_index=True)
 
 
@@ -163,4 +165,11 @@ def test_split_has_no_leakage_and_excludes_frozen() -> None:
     assert not set().union(*groups.values()) & set(frozen["parent_id"])
     # Les variantes augmentées d'un texte gelé sont écartées : elles ne vont nulle part.
     dropped = df["is_augmented"] & df["parent_id"].isin(frozen["parent_id"])
-    assert sum(len(v) for v in parts.values()) + len(frozen) + dropped.sum() == len(df)
+    # Les paraphrases anglaises ne vont qu'en train (label non garanti, ADR 0008).
+    paraphrase = df["is_augmented"] & (df["language"] == "en") & ~dropped
+    for name in ("val", "test"):
+        part = parts[name]
+        assert not (part["is_augmented"] & (part["language"] == "en")).any()
+    in_eval = paraphrase & ~df["id"].isin(parts["train"]["id"])
+    total = sum(len(v) for v in parts.values()) + len(frozen) + dropped.sum() + in_eval.sum()
+    assert total == len(df)

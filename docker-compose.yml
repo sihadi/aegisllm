@@ -63,6 +63,7 @@ services:
       context: .
       dockerfile: docker/mlflow.Dockerfile
     <<: *restart
+    init: true  # récupère les workers morts (sinon processus zombies, conteneur impossible à arrêter)
     depends_on:
       postgres: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
@@ -70,18 +71,25 @@ services:
       MLFLOW_S3_ENDPOINT_URL: http://minio:9000
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      # Variable lue par `mlflow server` : le mot de passe n'apparaît pas dans la ligne de
+      # commande du processus (visible avec `docker top` ou `ps`).
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
+      # Exécuteur de tâches de MLflow 3 (évaluations GenAI) inutilisé : 8 processus, ~1,3 Go.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    # Un seul worker : avec plusieurs, le superviseur d'uvicorn tue tout worker qui ne répond pas
+    # en 5 s ; sur une machine chargée, ils mouraient en boucle (ADR 0008).
     command: >
       mlflow server --host 0.0.0.0 --port 5000
-      --backend-store-uri postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
       --artifacts-destination s3://mlflow
       --serve-artifacts
+      --workers 1
       --allowed-hosts "*"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
       interval: 15s
-      timeout: 5s
+      timeout: 10s
       retries: 10
-      start_period: 30s
+      start_period: 120s
     networks: [aegis]
 
   # LLM local. Profil « ollama » : `docker compose --profile ollama up -d`. Sur une machine où
