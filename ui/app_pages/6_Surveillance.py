@@ -1,8 +1,5 @@
-"""Surveillance (EF-16), première version : 5 indicateurs, histogramme par heure, répartition des
-attaques, alertes et derniers blocages. Rafraîchie toutes les 30 secondes.
-
-Les tableaux Grafana (E9) et les utilisateurs au comportement anormal (EF-24, E10) viendront
-compléter cette page.
+"""Surveillance (EF-16, EF-24) : 5 indicateurs, histogramme par heure, répartition des attaques,
+alertes, utilisateurs au comportement anormal et derniers blocages. Rafraîchie toutes les 30 s.
 """
 
 from __future__ import annotations
@@ -125,6 +122,28 @@ def dashboard() -> None:
         )  # fmt: skip
     else:
         st.caption("Aucune alerte.")
+
+    st.subheader("Utilisateurs au comportement anormal", anchor=False)
+    risky = ui_state.api_call(client.users_risk, auth.token, hours)
+    if risky:
+        df = pd.DataFrame(risky)
+        df["top_reasons"] = df["top_reasons"].map(" ; ".join)
+        st.dataframe(
+            df[["username", "anomaly_score", "top_reasons", "window_start", "window_end"]],
+            hide_index=True,
+            column_config={
+                "username": "Utilisateur",
+                "anomaly_score": st.column_config.ProgressColumn(
+                    "Score d'anomalie", min_value=0, max_value=1, format="%.2f"
+                ),
+                "top_reasons": st.column_config.TextColumn("Raisons", width="large"),
+                "window_start": st.column_config.DatetimeColumn("De", format="DD/MM HH:mm"),
+                "window_end": st.column_config.DatetimeColumn("À", format="DD/MM HH:mm"),
+            },
+            alt="Utilisateurs signalés par le modèle de comportement, avec leurs trois raisons",
+        )  # fmt: skip
+    else:
+        st.caption("Aucun comportement anormal sur la période.")
 
     st.subheader("Derniers blocages", anchor=False)
     if stats["last_blocked"]:

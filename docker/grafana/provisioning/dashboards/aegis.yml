@@ -1,0 +1,9 @@
+# Charge automatiquement les tableaux de monitoring/grafana/dashboards/ (section 15.2).
+apiVersion: 1
+providers:
+  - name: aegis
+    folder: AegisLLM
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

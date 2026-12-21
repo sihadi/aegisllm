@@ -202,3 +202,30 @@ stages:
           cache: false
       - reports/comparison.json:
           cache: false
+
+  # Modèle de comportement (EF-24, section 9.4). `export_behavior` lit la table `decisions` de
+  # PostgreSQL : il tourne donc toujours (always_changed) et seulement là où la base est
+  # joignable (stack Docker ou poste de dev). La CI cible les étapes du classifieur.
+  export_behavior:
+    cmd: python -m aegis.monitoring.behavior export
+    always_changed: true
+    deps:
+      - src/aegis/monitoring/behavior.py
+    params:
+      - models.behavior.train_days
+    outs:
+      - data/behavior/windows.parquet
+
+  train_behavior:
+    cmd: python -m aegis.models.train_behavior
+    deps:
+      - src/aegis/models/train_behavior.py
+      - src/aegis/monitoring/behavior.py
+      - src/aegis/monitoring/simulation.py
+      - data/behavior/windows.parquet
+    params:
+      - seed
+      - models.behavior
+    metrics:
+      - reports/behavior.json:
+          cache: false

@@ -71,6 +71,38 @@ def application_policy(session: Session, app: models.Application) -> schemas.Pol
     return policy_to_schema(row)
 
 
+HARDEN_STEP = 0.10  # « Durcir automatiquement » (section 9.4)
+HARDEN_MINUTES = 60
+
+
+def effective_policy(
+    session: Session, policy: schemas.Policy, user_id: uuid.UUID | None
+) -> schemas.Policy:
+    """Politique appliquée à cet utilisateur : seuil de blocage abaissé pendant une heure s'il a
+    été signalé (EF-24) et si l'option est active. Le modèle ne bloque jamais seul."""
+    if user_id is None or not policy.protections.auto_harden:
+        return policy
+    since = datetime.now(UTC) - timedelta(minutes=HARDEN_MINUTES)
+    flagged = session.scalar(
+        select(models.UserBehavior.id)
+        .where(
+            models.UserBehavior.user_id == user_id,
+            models.UserBehavior.is_anomaly.is_(True),
+            models.UserBehavior.created_at >= since,
+        )
+        .limit(1)
+    )
+    if flagged is None:
+        return policy
+    block = max(policy.block_threshold - HARDEN_STEP, 0.0)
+    return policy.model_copy(
+        update={
+            "block_threshold": block,
+            "sanitize_threshold": min(policy.sanitize_threshold, block),
+        }
+    )
+
+
 # --------------------------------------------------------------------------- décisions
 def safe_excerpt(message: str) -> str:
     """Masquage des données personnelles (regex + noms par règles) puis troncature à 500."""

@@ -1,5 +1,7 @@
-# Développement uniquement : publie les ports sur 127.0.0.1 pour DVC, MLflow et les tests locaux.
-# En production (E8), seul nginx publie 80/443 : lancer avec `docker compose -f docker-compose.yml up`.
+# Développement uniquement (chargé automatiquement par `docker compose up`) :
+# - publie les ports des services sur 127.0.0.1 (DVC, MLflow, tests et API lancée hors Docker) ;
+# - monte le code de l'API, du worker et de l'interface, avec rechargement automatique.
+# `make up` ne charge PAS ce fichier : seuls les ports 80 et 443 de nginx sont alors publiés.
 services:
   postgres:
     ports: ["127.0.0.1:5432:5432"]
@@ -11,3 +13,22 @@ services:
     ports: ["127.0.0.1:11435:11434"]  # 11434 est souvent pris par un Ollama installé localement
   langfuse:
     ports: ["127.0.0.1:3001:3000"]
+  api:
+    command: ["api-dev"]
+    ports: ["127.0.0.1:8000:8000"]
+    volumes:
+      - ./src:/app/src:ro
+      - ./api:/app/api:ro
+  worker:
+    volumes:
+      - ./src:/app/src:ro
+  ui:
+    command: ["streamlit", "run", "ui/streamlit_app.py", "--server.port=8501",
+              "--server.address=0.0.0.0", "--server.headless=true", "--server.runOnSave=true"]
+    ports: ["127.0.0.1:8501:8501"]
+    volumes:
+      - ./ui:/app/ui:ro
+  prometheus:
+    ports: ["127.0.0.1:9090:9090"]
+  grafana:
+    ports: ["127.0.0.1:3000:3000"]

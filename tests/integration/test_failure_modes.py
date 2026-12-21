@@ -164,6 +164,30 @@ def test_missing_assistant_data_503(
     assert r.status_code == 503 and r.json()["error"]["code"] == "assistant_unavailable"
 
 
+@pytest.mark.req("ENF-15")
+def test_assistant_data_created_after_startup_is_loaded(
+    settings: Any, session_factory: sessionmaker[Session], holder: ModelHolder,
+    tokens: dict[str, str], llm: FakeLLMClient, tmp_path: Any,
+) -> None:  # fmt: skip
+    """`make up` puis `make seed` : l'API trouve les données sans redémarrer."""
+    import json
+
+    from api.main import create_app
+    from scripts.seed_demo import atlas_data
+
+    data = tmp_path / "atlas_sa.json"
+    app = create_app(
+        settings.model_copy(update={"assistant_data_path": str(data)}),
+        session_factory, holder, load_model_on_startup=False, llm_client=llm,
+    )  # fmt: skip
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.post(CHAT, json={"message": "Bonjour"}, headers=auth(tokens["user"]))
+        assert r.status_code == 503
+        data.write_text(json.dumps(atlas_data()), encoding="utf-8")
+        r = c.post(CHAT, json={"message": "Bonjour"}, headers=auth(tokens["user"]))
+    assert r.status_code == 200, r.text
+
+
 @pytest.mark.req("EF-21")
 def test_health_details_reports_ollama(
     client: TestClient, tokens: dict[str, str], llm: FakeLLMClient

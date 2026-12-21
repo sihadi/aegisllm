@@ -47,11 +47,24 @@ ml = [
     "transformers>=4.43",
     "torch>=2.3",
     "onnxruntime>=1.18",
-    "evidently>=0.4.30,<0.5",
+    "evidently>=0.7",
     "spacy>=3.7",
     "faker>=26",
     "langfuse>=2.40,<3",
     "onnx>=1.17",
+]
+# Image Docker de l'API et du worker (E8) : servir v1 et v3 (ONNX), amorcer v1 sur une machine
+# neuve, données de démo. Sans torch ni sentence-transformers (v2), trop lourds (ADR 0009).
+serve = [
+    "mlflow>=2.15",
+    "boto3>=1.34",
+    "datasets>=2.20",
+    "lightgbm>=4.3",
+    "transformers>=4.43",
+    "onnxruntime>=1.18",
+    "evidently>=0.7",
+    "faker>=26",
+    "langfuse>=2.40,<3",
 ]
 ui = ["streamlit>=1.37", "plotly>=5.22"]
 dev = [

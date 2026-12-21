@@ -15,6 +15,7 @@ from aegis.data.textutils import detect_language
 from aegis.db import models
 from aegis.db import repositories as repo
 from aegis.guards.decision import InputDecision
+from aegis.monitoring import metrics
 from api.deps import DbSession, Principal, require_role
 from api.errors import ApiError
 from api.schemas import ERRORS, AnalyzeRequest, AnalyzeResponse, RuleOut
@@ -44,10 +45,15 @@ def analyze(
     principal: Annotated[Principal, Depends(require_role("analyst", "admin", api_key=True))],
 ) -> AnalyzeResponse:
     app = _application(principal, db)
-    policy = repo.application_policy(db, app)
+    policy = repo.effective_policy(db, repo.application_policy(db, app), principal.user_id)
     guard = request.app.state.guards.input_guard(policy)
     # Outil d'analyste : explication toujours calculée, même pour v2 et v3 (plus lente).
     result = guard.analyze(body.message, history=body.history, explain_passages=True)
+    metrics.observe_input(
+        app.name, result.computed_decision.value, result.category, result.risk, result.latency_ms
+    )
+    if result.degraded:
+        metrics.DEGRADED.labels("classifier").inc()
     rules = [
         RuleOut(id=h.rule_id, name=h.name, category=h.category, passage=h.passage)
         for h in result.triggered_rules

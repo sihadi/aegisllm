@@ -71,10 +71,28 @@ models:
     inference:                # étape calibrate_v3 (sans réentraînement)
       max_length: 64          # ~1 ms par token sur le CPU de dev : p95 ≤ 100 ms (ENF-01)
       threads: 2              # 2 cœurs physiques : plus de threads allonge la latence
+  behavior:                   # Isolation Forest (EF-24, section 9.4), hors pipeline DVC
+    n_estimators: 200
+    contamination: 0.02
+    train_days: 14
+    threshold: 0.70           # = behavior_threshold par défaut des politiques
   reference:
     name: protectai/deberta-v3-base-prompt-injection-v2
     revision: 90c9989b1a342275dd0d1a95aad283c04e075671
     max_length: 512
+
+monitoring:
+  drift:                      # Evidently, toutes les 6 h sur les dernières 24 h (section 15.4)
+    min_rows: 100
+    reference_rows: 800
+    # Distances, pas des p-valeurs. Seuils réglés sur du trafic simulé (ADR 0010) : au-dessus du
+    # trafic normal, en dessous du trafic décalé.
+    thresholds:
+      longueur: 0.25          # Wasserstein normée
+      score_risque: 0.70      # normal 0,51 (référence riche en attaques), base64 0,76
+      langue: 0.20            # Jensen-Shannon
+      encode: 0.20
+      embeddings: 0.18        # cosinus entre centroïdes : normal 0,12, base64 0,38
 
 evaluation:
   detect_threshold: 0.50      # = sanitize_threshold par défaut : l'attaque est au moins signalée

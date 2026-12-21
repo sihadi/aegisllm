@@ -30,6 +30,9 @@ def tracking_uri() -> str:
 
 
 def git_commit() -> str:
+    # Dans les images Docker, sans dépôt Git : commit passé à la construction (GIT_COMMIT).
+    if commit := os.environ.get("GIT_COMMIT"):
+        return commit
     try:
         out = subprocess.run(  # nosec B603
             ["git", "rev-parse", "HEAD"],  # noqa: S607

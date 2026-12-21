@@ -57,6 +57,8 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr = SecretStr("")
     langfuse_host: str = "http://langfuse:3000"
     alert_webhook_url: str = ""
+    prometheus_url: str = "http://prometheus:9090"
+    minio_url: str = "http://minio:9000"
 
     # Comptes de démonstration
     demo_admin_password: SecretStr = SecretStr("")

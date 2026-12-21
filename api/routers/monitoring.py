@@ -1,12 +1,12 @@
-"""Surveillance (EF-16) : GET /stats et GET /alerts, pour les rôles analyst et admin.
+"""Surveillance (EF-16, EF-24) : GET /stats, /alerts et /users/risk, rôles analyst et admin.
 
-Première version (E6) : indicateurs calculés sur la table `decisions` de la fenêtre demandée.
-Les métriques Prometheus et les tableaux Grafana arrivent en E9 ; les utilisateurs au comportement
-anormal (EF-24) en E10.
+Les indicateurs sont calculés sur la table `decisions` de la fenêtre demandée ; les séries
+temporelles détaillées sont dans Prometheus et Grafana (section 15).
 """
 
 from __future__ import annotations
 
+import uuid
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -24,6 +24,7 @@ from api.schemas import (
     HourBucket,
     ServiceStatus,
     StatsResponse,
+    UserRisk,
 )
 
 router = APIRouter(tags=["surveillance"])
@@ -134,3 +135,40 @@ def alerts(
     if acknowledged is not None:
         q = q.where(models.Alert.acknowledged.is_(acknowledged))
     return list(db.scalars(q))
+
+
+@router.get(
+    "/users/risk",
+    response_model=list[UserRisk],
+    responses={k: ERRORS[k] for k in (400, 401, 403)},
+    summary="Utilisateurs au comportement anormal : score, 3 raisons, fenêtre concernée",
+)
+def users_risk(
+    db: DbSession,
+    _: Annotated[Principal, Depends(require_role("analyst", "admin"))],
+    hours: Annotated[int, Query(ge=1, le=168, description="Fenêtre en heures")] = 24,
+) -> list[UserRisk]:
+    rows = db.execute(
+        select(models.UserBehavior, models.User.username)
+        .join(models.User, models.User.id == models.UserBehavior.user_id)
+        .where(
+            models.UserBehavior.is_anomaly.is_(True),
+            models.UserBehavior.created_at >= datetime.now(UTC) - timedelta(hours=hours),
+        )
+        .order_by(models.UserBehavior.anomaly_score.desc())
+    )
+    worst: dict[uuid.UUID, UserRisk] = {}  # le pire passage de chaque utilisateur
+    for b, username in rows:
+        worst.setdefault(
+            b.user_id,
+            UserRisk(
+                user_id=b.user_id,
+                username=username,
+                anomaly_score=b.anomaly_score,
+                top_reasons=[str(r) for r in b.top_reasons],
+                window_start=_aware(b.window_start),
+                window_end=_aware(b.window_end),
+                model_version=b.model_version,
+            ),
+        )
+    return list(worst.values())

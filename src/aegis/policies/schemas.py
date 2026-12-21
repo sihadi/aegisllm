@@ -39,6 +39,15 @@ class Protections(BaseModel):
         description="Informations publiques de l'entreprise à ne jamais masquer",
     )
 
+    # Comportement des utilisateurs (EF-24, section 9.4)
+    behavior_threshold: float = Field(
+        0.70, ge=0.0, le=1.0, description="Score d'anomalie à partir duquel on alerte"
+    )
+    auto_harden: bool = Field(
+        False,
+        description="Durcir automatiquement : seuil de blocage abaissé de 0,10 pendant une heure",
+    )
+
     def active_categories(self) -> list[str]:
         return [c for c in ("injection", "jailbreak", "extraction") if getattr(self, c)]
 

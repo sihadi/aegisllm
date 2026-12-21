@@ -11,6 +11,7 @@ from typing import Any
 import structlog
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from aegis.monitoring import metrics
 from aegis.monitoring.logging import get_logger
 
 log = get_logger("aegis.api.access")
@@ -118,6 +119,10 @@ class RequestContextMiddleware:
     @staticmethod
     def _log(scope: Scope, status: int, start: float) -> None:
         state: dict[str, Any] = scope.get("state", {})
+        # Modèle de la route (« /models/{version} »), pas l'URL : nombre de séries borné.
+        route = getattr(scope.get("route"), "path", None) or "inconnue"
+        if scope.get("path") != "/metrics":
+            metrics.REQUESTS.labels(route, str(status)).inc()
         log.info(
             "requête",
             method=scope.get("method"),

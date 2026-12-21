@@ -6,19 +6,22 @@ Documentation interactive : /docs (Swagger), /redoc.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy.orm import Session, sessionmaker
 
 import aegis
 from aegis.config import Settings, get_settings
+from aegis.db import repositories as repo
 from aegis.db.session import make_engine
 from aegis.guards.pii import NameDetector, name_detector
 from aegis.llm.assistant_rh import AssistantRH
 from aegis.llm.ollama_client import LLMClient
+from aegis.monitoring import metrics
 from aegis.monitoring.logging import configure_logging, get_logger
 from aegis.monitoring.tracing import Tracer, make_tracer
 from api.errors import install_error_handlers
@@ -130,7 +133,26 @@ def create_app(
 
     for router in ROUTERS:
         app.include_router(router, prefix=API_PREFIX)
+    app.add_api_route("/metrics", _metrics_route(app), include_in_schema=False)
     return app
+
+
+def _metrics_route(app: FastAPI) -> Callable[[], Response]:
+    """GET /metrics (ENF-16) : hors de /api/, donc jamais relayée par Nginx."""
+
+    def prometheus_metrics() -> Response:
+        policy = "inconnue"
+        try:
+            with app.state.sessionmaker() as db:
+                if demo := repo.demo_application(db):
+                    policy = repo.application_policy(db, demo).version
+        except Exception as exc:  # base arrêtée : les autres métriques restent lisibles
+            log.warning("politique illisible pour /metrics", error=type(exc).__name__)
+        model = app.state.guards.holder.model
+        metrics.set_model_info(model.version if model else None, policy)
+        return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
+
+    return prometheus_metrics
 
 
 def build() -> FastAPI:

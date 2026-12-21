@@ -1,19 +1,36 @@
 # Raccourcis du projet AegisLLM (section 17.1). Sous Windows : `winget install GnuWin32.Make`
 # ou lancer directement les commandes ci-dessous.
-.PHONY: install up down seed test lint repro redteam report api ui captures
+.PHONY: install up down ps logs seed test lint repro redteam report api ui captures
+
+# Pile de production : le fichier de développement (override) n'est pas chargé, si bien que
+# seul nginx publie des ports (80 et 443).
+COMPOSE = docker compose -f docker-compose.yml
 
 install:
 	uv sync --extra dev --extra ml --extra ui
 	uv run pre-commit install
 
+# --wait : rend la main quand tous les services sont « healthy » (premier lancement : le
+# téléchargement du modèle Ollama, ~2 Go, peut prendre plusieurs minutes).
 up:
-	docker compose up -d --build
+	GIT_COMMIT=$$(git rev-parse HEAD 2>/dev/null || echo inconnu) \
+	  $(COMPOSE) up -d --build --wait --wait-timeout 3600
+	$(COMPOSE) ps
 
 down:
-	docker compose down
+	$(COMPOSE) down
 
+ps:
+	$(COMPOSE) ps
+
+logs:
+	$(COMPOSE) logs -f --tail=100
+
+# Comptes et données de démonstration, puis un modèle en production si le registre est vide
+# (machine neuve : téléchargement des jeux publics et entraînement de v1, quelques minutes).
 seed:
-	docker compose exec api python scripts/seed_demo.py
+	$(COMPOSE) exec api python scripts/seed_demo.py
+	$(COMPOSE) exec worker python -m aegis.models.bootstrap
 
 lint:
 	uv run ruff check .

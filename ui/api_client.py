@@ -100,6 +100,12 @@ class ApiClient:
         )
         return result
 
+    def users_risk(self, token: str, hours: int = 24) -> list[dict[str, Any]]:
+        data: list[dict[str, Any]] = self._request(
+            "GET", "/users/risk", token, params={"hours": hours}
+        )
+        return data
+
     def models(self, token: str) -> dict[str, Any]:
         result: dict[str, Any] = self._request("GET", "/models", token)
         return result

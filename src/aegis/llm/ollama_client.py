@@ -26,6 +26,10 @@ Message = dict[str, str]  # {"role": "system" | "user" | "assistant", "content":
 class LLMUnavailable(Exception):
     """Ollama ne répond pas (arrêté, délai dépassé, modèle absent, erreur serveur)."""
 
+    def __init__(self, message: str, kind: str = "error") -> None:
+        super().__init__(message)
+        self.kind = kind  # "timeout" ou "error" : étiquette de aegis_llm_errors_total
+
 
 @dataclass(frozen=True)
 class LLMReply:
@@ -79,7 +83,7 @@ class OllamaClient:
             "keep_alive": self.keep_alive,
         }
         start = time.perf_counter()
-        last_error = "inconnue"
+        last_error, kind = "inconnue", "error"
         for attempt in range(1, self.retries + 2):
             try:
                 r = self._http.post(f"{self.url}/api/chat", json=payload)
@@ -94,13 +98,16 @@ class OllamaClient:
                 if exc.response.status_code < 500:
                     code = exc.response.status_code
                     raise LLMUnavailable(f"requête refusée par Ollama ({code})") from exc
-                last_error = f"HTTP {exc.response.status_code}"
+                last_error, kind = f"HTTP {exc.response.status_code}", "error"
             except (httpx.TransportError, KeyError, ValueError) as exc:
                 last_error = type(exc).__name__
+                kind = "timeout" if isinstance(exc, httpx.TimeoutException) else "error"
             log.warning("appel Ollama échoué", attempt=attempt, error=last_error)
             if attempt <= self.retries:
                 self._sleep(self.backoff_s * 2 ** (attempt - 1))
-        raise LLMUnavailable(f"Ollama injoignable après {self.retries + 1} essais ({last_error})")
+        raise LLMUnavailable(
+            f"Ollama injoignable après {self.retries + 1} essais ({last_error})", kind
+        )
 
     def status(self) -> tuple[str, str | None]:
         try:

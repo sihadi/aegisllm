@@ -273,6 +273,18 @@ class AlertOut(BaseModel):
     acknowledged: bool
 
 
+class UserRisk(BaseModel):
+    user_id: uuid.UUID
+    username: str = Field(examples=["employe"])
+    anomaly_score: float = Field(examples=[0.84], description="De 0 à 1 (1 = très anormal)")
+    top_reasons: list[str] = Field(
+        examples=[["taux de blocage 8 fois plus élevé que la normale (40 % au lieu de 5 %)"]]
+    )
+    window_start: datetime
+    window_end: datetime
+    model_version: str | None
+
+
 # --------------------------------------------------------------------------- modèles (EF-15)
 class ModelVersionOut(BaseModel):
     version: str = Field(examples=["3"])

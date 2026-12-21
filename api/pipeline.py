@@ -31,6 +31,7 @@ from aegis.monitoring import metrics
 from aegis.monitoring.logging import get_logger
 from aegis.monitoring.tracing import Tracer
 from api.errors import ApiError
+from api.services import make_assistant
 
 log = get_logger("aegis.api.pipeline")
 
@@ -51,6 +52,9 @@ class ProtectedResult:
 def assistant_of(request: Request) -> AssistantRH:
     assistant: AssistantRH | None = request.app.state.assistant
     if assistant is None:
+        # Données créées après le démarrage (`make seed`) : on les charge au premier besoin.
+        assistant = request.app.state.assistant = make_assistant(request.app.state.settings)
+    if assistant is None:
         raise ApiError(503, NO_ASSISTANT_MESSAGE, code="assistant_unavailable")
     return assistant
 
@@ -61,15 +65,14 @@ def call_llm(request: Request, db: Session, messages: list[Message], endpoint: s
     try:
         reply = llm.chat(messages)
     except LLMUnavailable as exc:
-        metrics.LLM_REQUESTS.labels(endpoint, "down").inc()
+        metrics.LLM_ERRORS.labels(exc.kind).inc()
         log.error("LLM indisponible", endpoint=endpoint, error=str(exc))
         repo.raise_alert(
             db, type="service_down", severity="critical", message=f"Ollama indisponible : {exc}"
         )
         db.commit()
         raise ApiError(503, LLM_DOWN_MESSAGE, code="llm_unavailable") from exc
-    metrics.LLM_REQUESTS.labels(endpoint, "ok").inc()
-    metrics.LLM_LATENCY.observe(reply.latency_ms / 1000)
+    metrics.LLM_LATENCY.labels(reply.model).observe(reply.latency_ms / 1000)
     return reply
 
 
@@ -89,7 +92,7 @@ def run_protected(
     conversation: models.Conversation | None = None,
 ) -> ProtectedResult:
     start = time.perf_counter()
-    policy = repo.application_policy(db, application)
+    policy = repo.effective_policy(db, repo.application_policy(db, application), user_id)
     history = (
         repo.conversation_history(db, conversation.id, HISTORY_SIZE - 1) if conversation else []
     )
@@ -102,7 +105,9 @@ def run_protected(
             severity="warning",
             message="Classifieur indisponible : garde d'entrée en mode dégradé (règles seules).",
         )
-    metrics.DECISIONS.labels(endpoint, "input", inp.computed_decision.value).inc()
+    metrics.observe_input(
+        application.name, inp.computed_decision.value, inp.category, inp.risk, inp.latency_ms
+    )
 
     out: OutputResult | None = None
     reply: LLMReply | None = None
@@ -121,7 +126,9 @@ def run_protected(
         guard = OutputGuard(
             assistant.canary, policy, names=request.app.state.names, secrets=[assistant.secret]
         )
+        t0 = time.perf_counter()
         out = guard.check(reply.text)
+        output_ms = (time.perf_counter() - t0) * 1000
         if out.degraded:
             metrics.DEGRADED.labels("output_guard").inc()
             repo.raise_alert(
@@ -130,7 +137,7 @@ def run_protected(
                 severity="warning",
                 message="Garde de sortie en erreur : mode de panne de la politique appliqué.",
             )
-        metrics.DECISIONS.labels(endpoint, "output", out.decision.value).inc()
+        metrics.observe_output(application.name, out.decision.value, output_ms)
         response = out.text
 
     row = _record(db, inp, message, application, user_id, conversation, endpoint, start, out)
