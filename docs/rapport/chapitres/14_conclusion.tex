@@ -24,6 +24,10 @@ d'acceptation vérifiés sur des preuves.
 \section{Perspectives}
 
 \begin{itemize}
+  \item \textbf{Compléter la validation} : lancer le test de charge Locust (ENF-07), les scans
+        Trivy (ENF-10) et OWASP ZAP, l'évaluation DeepEval, une seconde campagne Red Team
+        comparée à la campagne de référence, et produire le Trust Report (EF-18) avec les
+        workflows \code{security.yml}, \code{retrain.yml} et \code{release.yml}.
   \item \textbf{Red Team continue} : campagnes automatiques promptfoo et garak à chaque nouvelle
         version du modèle, et jeu d'attaques enrichi en darija écrit par des locuteurs.
   \item \textbf{Injection indirecte} (EF-22) : scanner les documents fournis au LLM, pour les

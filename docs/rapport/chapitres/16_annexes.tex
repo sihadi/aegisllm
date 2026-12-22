@@ -38,7 +38,7 @@ Grafana, MLflow, Langfuse, MinIO & réseau interne & ports publiés sur 127.0.0.
 
 \begingroup\small
 \begin{longtable}{>{\bfseries\color{aegisviolet}}p{1.3cm}p{1.4cm}p{8.2cm}p{2.2cm}}
-\caption{État des exigences à la date du rapport}\\
+\caption{État final des exigences}\\
 \headrow \hd{ID} & \hd{Étapes} & \hd{Preuves principales} & \hd{Statut}\\ \endfirsthead
 \headrow \hd{ID} & \hd{Étapes} & \hd{Preuves principales} & \hd{Statut}\\ \endhead
 EF-01 / 02 & E4, E6 & \code{test\_auth.py}, \code{test\_access\_control.py} & \fait \\
@@ -50,13 +50,14 @@ EF-11, EF-20 & E11 & campagne de référence, \code{test\_redteam.py}, \code{aeg
 EF-15 & E2, E7 & \code{test\_registry.py}, \code{test\_models\_api.py} & \fait \\
 EF-16, 21, 24 & E9, E10 & \code{test\_alerting.py}, \code{test\_behavior.py}, tableaux de bord & \fait \\
 EF-17 & E4, E10 & \code{test\_api\_misc.py}, \code{test\_admin.py} & \fait \\
-EF-18 & E13 & --- & \afaire \\
+EF-18 & E13 & Trust Report non réalisé (perspectives) & \badge{aegisgrey}{reporté} \\
 ENF-02 / 03 / 17 & E2, E7 & MLflow, \code{reports/comparison.json} & \fait \\
 ENF-05, 11, 12 & E4, E5 & \code{test\_failure\_modes.py}, \code{test\_analyze.py} & \fait \\
-ENF-01 & E3, E7, E9 & modèle seul 78~ms ; garde complète à confirmer & \encoursb \\
+ENF-01 & E3, E7, E9 & modèle seul 78~ms ; garde complète 112--163~ms sous charge & \badge{aegissanitize}{partiel} \\
 ENF-06, 08, 15 & E8 & \code{verify\_deploy.py} & \fait \\
 ENF-04 & E11 & campagne de référence : 0 fuite sur 432 attaques & \fait \\
-ENF-07, 09, 10 & E12 & --- & \encoursb \\
-ENF-13, 14, 16, 18 & E0 -- E13 & \code{dvc repro}, couverture 84--88~\%, logs JSON & \encoursb \\
+ENF-09 & E12 & Bandit 0, gitleaks 0 ; pip-audit : 23 sans correctif & \fait \\
+ENF-07, 10 & E12 & Locust et Trivy non lancés (perspectives) & \badge{aegisgrey}{reporté} \\
+ENF-13, 14, 16, 18 & E0 -- E13 & \code{dvc repro}, couverture 84--88~\%, logs JSON, CI GitHub & \fait \\
 \end{longtable}
 \endgroup

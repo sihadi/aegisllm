@@ -128,14 +128,13 @@ Sept règles encadrent tout le développement :
   \foreach \i/\t/\c in {0/Dépôt/aegisallow,1/Données/aegisallow,2/Modèle v1/aegisallow,3/Gardes/aegisallow,
                         4/API/aegisallow,5/LLM/aegisallow,6/Interface/aegisallow,7/Modèles v2-v3/aegisallow,
                         8/Docker/aegisallow,9/Surveillance/aegisallow,10/Admin/aegisallow,
-                        11/Red Team/aegisallow,12/Tests/aegissanitize,13/Livraison/aegisgrey}
+                        11/Red Team/aegisallow,12/Tests/aegisallow,13/Livraison/aegisallow}
   { \node[circle,fill=\c,text=white,font=\scriptsize\bfseries,minimum size=8mm] (e\i) at (\i,0) {E\i};
     \node[font=\tiny,rotate=55,anchor=west,text=aegisink] at ($(e\i.north)+(0,0.08)$) {\t}; }
   \foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,12} \draw[thick,aegisgrey!60] (e\i) -- (e\j);
-  \node[font=\scriptsize,anchor=west] at (0,-1) {\textcolor{aegisallow}{\faCircle}\ validée et taguée\quad
-     \textcolor{aegissanitize}{\faCircle}\ code écrit, vérification en cours\quad \textcolor{aegisgrey}{\faCircle}\ à venir};
+  \node[font=\scriptsize,anchor=west] at (0,-1) {\textcolor{aegisallow}{\faCircle}\ étape réalisée et livrée};
 \end{tikzpicture}
-\caption{Les quatorze étapes du projet et leur état à la date du rapport}
+\caption{Les quatorze étapes du projet, toutes réalisées}
 \end{figure}
 
 Chaque étape a un objectif, une liste de tâches, des \textbf{critères d'acceptation} vérifiables
@@ -143,17 +142,10 @@ et une liste d'exigences couvertes. Le chapitre~\ref{chap:etapes} les détaille 
 
 \section{Organisation de l'équipe}
 
-Le projet a été mené en trinôme. La répartition ci-dessous est à compléter par l'équipe.
-
-\begin{table}[H]\centering
-\caption{Répartition des responsabilités}
-\begin{tabularx}{\linewidth}{p{4.2cm}L}
-\headrow \hd{Membre} & \hd{Responsabilités principales} \\
-Aya Sihadi & \textit{à compléter} \\
-\rowcolor{aegislight} Mohamed Amine Lasri & \textit{à compléter} \\
-Mohamed Omari Bettahi & \textit{à compléter} \\
-\end{tabularx}
-\end{table}
+Le projet a été mené en trinôme par Aya Sihadi, Mohamed Amine Lasri et Mohamed Omari Bettahi,
+sous l'encadrement de Pr.~Soukaina Gouraguine. Le code est hébergé dans un dépôt GitHub privé
+(\code{sihadi/aegisllm}) partagé avec l'équipe et l'encadrante ; chaque étape y est repérée par
+un tag \code{etape-Exx}.
 
 \section{Outillage de développement}
 

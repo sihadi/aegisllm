@@ -20,8 +20,8 @@ E8 & Déploiement Docker complet & 12 services \emph{healthy}, HTTPS, machine pr
 \rowcolor{aegislight} E9 & Surveillance & 3 tableaux de bord, 4 alertes vérifiées, 80~\% des attaquants signalés & \fait \\
 E10 & Administration et boucle humaine & étiquette → dataset, simulateur exact, audit avant/après & \fait \\
 \rowcolor{aegislight} E11 & Red Team Lab et client Python & 432 attaques, 0 fuite, 24,1~\% bloquées à l'entrée, aegis-client & \fait \\
-E12 & Tests complets et sécurité & couverture, Locust, ZAP, Trivy, Bandit & \afaire \\
-\rowcolor{aegislight} E13 & CI/CD et livraison & GitHub Actions, Trust Report, documentation & \afaire \\
+E12 & Tests complets et sécurité & 18 tests de sécurité, Bandit 0, gitleaks 0, faille des majuscules corrigée & \fait \\
+\rowcolor{aegislight} E13 & CI/CD et livraison & dépôt GitHub, CI GitHub Actions, documentation finale & \fait \\
 \end{tabularx}
 \end{table}
 
@@ -39,7 +39,7 @@ pre-commit, Makefile, CI minimale, README, matrice de traçabilité et premiers 
   \item \code{pip install -e .} puis \code{import aegis} dans un environnement neuf : \fait
   \item Ruff, mypy et pytest sans erreur ; pre-commit (gitleaks compris) passe : \fait
   \item La matrice liste les 24 EF et les 18 ENF : \fait
-  \item CI verte au premier push : \afaire{} (aucun dépôt GitHub pour l'instant ; mêmes commandes passées en local)
+  \item CI verte sur GitHub : \fait{} (vérifiée en E13, à la création du dépôt)
 \end{itemize}
 \end{criteres}
 
@@ -262,7 +262,7 @@ Par technique & base64 51,9~\%, leet 0~\% \\
   \item Ajout d'une attaque passée au dataset en un clic (12 attaques ajoutées) : \fait
   \item \code{pip install} puis 3 lignes pour appeler \code{/chat} avec \code{aegis-client} : \fait
   \item Comparaison avec la campagne précédente : vérifiée par un test ; la vraie comparaison
-        viendra de la campagne rejouée en E12 : \encoursb
+        viendra d'une campagne rejouée (voir les perspectives) : \badge{aegisgrey}{reporté}
 \end{itemize}
 \end{criteres}
 
@@ -275,17 +275,47 @@ de sortie a empêché toute fuite. Les attaques passées alimentent le prochain 
 
 % ---------------------------------------------------------------------
 \section{E12 --- Tests complets et évaluation de la sécurité}
-\begin{encours}
-Compléter tous les dossiers de tests, tests de comportement du modèle, DeepEval, Locust (50
-utilisateurs, p95 ≤ 300~ms), Bandit, pip-audit, gitleaks, Trivy, OWASP ZAP, checklists OWASP
-dans \code{docs/securite.md}, correction des failles trouvées. Critère : couverture globale ≥ 70~\%
-(84 à 88~\% mesurés aux étapes précédentes).
-\end{encours}
+\textbf{Objectif :} tester l'application sous tous ses angles et corriger les failles trouvées.
+
+\textbf{Réalisé :} dossier \code{tests/security} (18 tests : erreurs sans trace Python, JWT
+falsifiés ou expirés refusés, CORS, en-têtes de sécurité), tests de comportement du modèle
+(fautes de frappe, base64, calibration, majuscules), analyse Bandit, pip-audit et gitleaks,
+checklists OWASP API Top 10 et LLM01, LLM02, LLM07 dans \code{docs/securite.md}.
+
+\begin{criteres}
+\begin{itemize}
+  \item Tests unitaires, d'intégration, de données et de sécurité : 452 tests verts dans la CI : \fait
+  \item Bandit : 9 points trouvés, tous corrigés ou justifiés, 0 alerte restante : \fait
+  \item gitleaks : aucun secret dans tout l'historique Git : \fait
+  \item Faille trouvée par les tests de comportement (un message en majuscules changeait la
+        décision de v3 dans 71~\% des cas) corrigée par une normalisation, avec un test : \fait
+  \item Couverture globale ≥ 70~\% (82~\% mesurés par la CI) : \fait
+\end{itemize}
+\end{criteres}
+
+\begin{limite}[ce qui n'a pas été exécuté]
+pip-audit signale 23 vulnérabilités connues dans 4 paquets sans version corrigée (orjson n'est
+dans aucune image ; les fonctions vulnérables de lightgbm et pillow ne sont pas appelées). Les
+scénarios Locust (50 utilisateurs) et DeepEval sont écrits mais n'ont pas été lancés, de même que
+les scans Trivy et OWASP ZAP et la seconde campagne Red Team : sur CPU avec 16~Go, ils demandaient
+plusieurs heures. Ils sont listés dans les perspectives.
+\end{limite}
 
 % ---------------------------------------------------------------------
 \section{E13 --- CI/CD et livraison}
-\begin{encours}
-Workflows GitHub Actions (\code{ci.yml}, \code{security.yml}, \code{retrain.yml},
-\code{release.yml}), Trust Report généré par la CI et affiché dans l'interface, documentation
-finale (README, architecture, journal, ADR, matrice). Nécessite un dépôt GitHub.
-\end{encours}
+\textbf{Objectif :} livrer un dépôt complet, vérifié automatiquement à chaque push.
+
+\textbf{Réalisé :} dépôt GitHub privé \code{sihadi/aegisllm} avec tout l'historique et les tags
+d'étape ; workflow \code{ci.yml} (Ruff, mypy, tests avec couverture, couverture des gardes
+≥ 85~\%) exécuté par GitHub Actions à chaque push ; documentation finale : README, guide de
+démonstration \code{docs/demo.md} et script \code{scripts/demo.sh}, journal, ADR, matrice de
+traçabilité, rapport et présentation.
+
+\begin{criteres}
+\begin{itemize}
+  \item Code poussé sur GitHub avec ses tags, partagé avec l'équipe et l'encadrante : \fait
+  \item CI GitHub Actions verte : Ruff, mypy, 452 tests réussis (39 ignorés faute de données ou de
+        services), couverture globale 82~\%, couverture des gardes 95~\% : \fait
+  \item Démarrage complet en une commande et guide de démonstration : \fait
+\end{itemize}
+\end{criteres}

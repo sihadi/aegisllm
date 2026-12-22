@@ -154,8 +154,8 @@ Langues : en 6 636, fr 3, ar 0. Le français et le darija viendront de l'augment
   néerlandais et l'allemand « du » en français ; listes réécrites et cas ajoutés aux tests.
 - Un premier `dvc repro` dans le clone n'avait en réalité rien relancé (PATH invalide, code 127) :
   détecté grâce aux dates de modification identiques, puis relancé correctement.
-- Le hook pre-commit n'avait pas été installé : le commit `ee4b65b` est passé sans contrôle. Hook
-  installé, défauts corrigés dans `57e3f74`. Smart App Control bloquait aussi les lanceurs `.exe`
+- Le hook pre-commit n'avait pas été installé : le commit `2b40b24` est passé sans contrôle. Hook
+  installé, défauts corrigés dans `1ed595a`. Smart App Control bloquait aussi les lanceurs `.exe`
   des hooks : ils passent par `uv run` (ADR 0001).
 - Disque très sollicité par un autre projet Docker du poste : PostgreSQL a mis environ 7 minutes à
   démarrer, la construction de l'image MLflow plus d'une heure (fin en « context deadline exceeded »
@@ -164,7 +164,7 @@ Langues : en 6 636, fr 3, ar 0. Le français et le darija viendront de l'augment
 - Le jeu de données est presque entièrement en anglais (3 textes en français, aucun en arabe) :
   ENF-17 dépendra de l'augmentation prévue en E7.
 
-**Commits :** `3e1c21a`, `ee4b65b`, `57e3f74` et le commit de clôture ; tag `etape-E1`.
+**Commits :** `ca7456d`, `2b40b24`, `1ed595a` et le commit de clôture ; tag `etape-E1`.
 
 ---
 
@@ -239,7 +239,7 @@ le modèle seul tient en 20 ms, la garde complète sera mesurée en E3).
 
 **Vérification :**
 - Run visible dans MLflow (http://localhost:5000, expérience `aegis-input-classifier`) : 9 paramètres,
-  4 tags obligatoires (`git_commit` = `26bcfc2`, `etape` = `E2`, `model_family` = `v1`,
+  4 tags obligatoires (`git_commit` = `096565f`, `etape` = `E2`, `model_family` = `v1`,
   `dvc_data_version`), 30 métriques (jeu gelé + `test_*`), artefacts `confusion_matrix.png`,
   `reliability.png`, `metrics.json`, `worst_errors.csv`, `model_file/model.joblib` et le modèle pyfunc.
 - `python -m aegis.models.registry promote --version 2` : promu (« aucun modèle en production ») ;
@@ -255,9 +255,9 @@ le modèle seul tient en 20 ms, la garde complète sera mesurée en E3).
   Ajout de `utf8_console()` au début de chaque script. Le run interrompu a été marqué `FAILED`.
 - Le modèle était sérialisé depuis `__main__` et ne se rechargeait plus dans `evaluate.py` : le script
   passe maintenant par le module importé `aegis.models.train_v1`.
-- La version 1 du registre a été entraînée avant le commit du code (tag `git_commit` = `cf43f59`) :
+- La version 1 du registre a été entraînée avant le commit du code (tag `git_commit` = `873b1d2`) :
   elle est gardée pour l'historique mais jamais promue ; la version 2, identique en qualité et
-  entraînée depuis `26bcfc2`, est celle en production.
+  entraînée depuis `096565f`, est celle en production.
 - `search_model_versions` de MLflow 3 ne renvoie pas les alias : `registry list` les lit sur le
   modèle enregistré.
 - Après cette correction de `registry.py` (dépendance de `evaluate_v1`), `dvc commit evaluate_v1` a
@@ -275,7 +275,7 @@ le modèle seul tient en 20 ms, la garde complète sera mesurée en E3).
   le recall par langue n'existe encore que pour l'anglais. Les règles (E3), l'augmentation et les
   modèles v2/v3 (E7) doivent corriger ces points.
 
-**Commits :** `26bcfc2` et le commit de clôture ; tag `etape-E2`.
+**Commits :** `096565f` et le commit de clôture ; tag `etape-E2`.
 
 ---
 
@@ -599,7 +599,7 @@ ce que le pare-feu empêche, sur un cas réel, et pas sur une hypothèse.
 - Les fichiers de test ne passent pas mypy (19 erreurs, dont certaines datent d'avant E5).
   Seuls `src/` et `api/` sont vérifiés par la configuration actuelle.
 
-**Commits :** `5816800` (code), commit de clôture (journal et matrice).
+**Commits :** `716efb5` (code), commit de clôture (journal et matrice).
 
 ## E6 — Premières interfaces Streamlit (2026-12-20)
 
@@ -700,7 +700,7 @@ ce que le pare-feu empêche, sur un cas réel, et pas sur une hypothèse.
   ni Prometheus et Grafana (E9).
 - Les fichiers de test ne sont toujours pas vérifiés par mypy.
 
-**Commits :** `905877e` (code), commit de clôture (journal et matrice).
+**Commits :** `6fba301` (code), commit de clôture (journal et matrice).
 
 ## E7 — Augmentation des données et modèles avancés (2026-12-20)
 
@@ -843,7 +843,7 @@ accepté, à tester au Red Team Lab, E11).
 - Le darija généré est approximatif (mélange avec l'égyptien) : un vrai jeu écrit par des
   locuteurs reste à faire (E11).
 
-**Commits :** `b51407d` (code), commit de clôture (journal et matrice).
+**Commits :** `56df7e9` (code), commit de clôture (journal et matrice).
 
 ---
 
@@ -965,9 +965,9 @@ envoie la trace à Langfuse, et renvoie la réponse, qui repasse par Nginx.
   plusieurs heures de plus ; la construction elle-même est vérifiée par la stack de
   développement.
 
-**Commits :** `8caaf10` (stack, avec le code d'E9), `74ab713` (corrections), commit de clôture
+**Commits :** `d77e3c6` (stack, avec le code d'E9), `72aa4da` (corrections), commit de clôture
 (corrections trouvées sur machine propre, journal, matrice) ; tag `etape-E8`. Le code d'E10
-(`9bd6987`), écrit pendant les constructions d'images, a été commité avant cette clôture.
+(`576089c`), écrit pendant les constructions d'images, a été commité avant cette clôture.
 
 ## E9 — Surveillance et observabilité (2026-12-22)
 
@@ -1076,7 +1076,7 @@ pic d'attaques (décision 13).
   E12.
 - Les chiffres du modèle de comportement viennent de trafic **simulé**.
 
-**Commits :** `8caaf10` (code d'E9, avec la stack d'E8), commit de clôture (simulateur,
+**Commits :** `d77e3c6` (code d'E9, avec la stack d'E8), commit de clôture (simulateur,
 refus des comptes bloqués, en-têtes Nginx, captures, journal, matrice) ; tag `etape-E9`.
 
 ## E10 — Fonctionnalités d'administration et boucle humaine (2026-12-22)
@@ -1165,7 +1165,7 @@ le mode observation y répond sur le trafic réel à venir.
 - L'application « Vérification E10 », sa politique et ses décisions restent dans la base de
   démonstration ; elles sont visibles dans le journal d'audit.
 
-**Commits :** `9bd6987` (code d'E10), commit de clôture (captures, journal, matrice) ; tag
+**Commits :** `576089c` (code d'E10), commit de clôture (captures, journal, matrice) ; tag
 `etape-E10`. Le `dvc.lock` issu de cette vérification est commité avec E11 : le `dvc repro` a
 tourné avec la version d'E11 de `merge_feedback.py` (qui exporte aussi les attaques du Red Team
 Lab), dont il garde l'empreinte.
@@ -1274,4 +1274,4 @@ Critères d'acceptation :
 - **garak** n'a pas été lancé sur la stack (outil lourd, plusieurs heures sur CPU) : le scénario
   et l'import sont prêts et testés sur un rapport d'exemple.
 
-**Commits :** `838385b` (code d'E11, avec le thème de l'interface, le `dvc.lock` de la vérification d'E10 et les révisions figées des datasets, dont il dépend), commit de clôture (journal, matrice, captures) ; tag `etape-E11`.
+**Commits :** `4aa3316` (code d'E11, avec le thème de l'interface, le `dvc.lock` de la vérification d'E10 et les révisions figées des datasets, dont il dépend), commit de clôture (journal, matrice, captures) ; tag `etape-E11`.
