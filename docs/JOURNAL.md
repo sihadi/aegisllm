@@ -1078,3 +1078,94 @@ pic d'attaques (décision 13).
 
 **Commits :** `8caaf10` (code d'E9, avec la stack d'E8), commit de clôture (simulateur,
 refus des comptes bloqués, en-têtes Nginx, captures, journal, matrice) ; tag `etape-E9`.
+
+## E10 — Fonctionnalités d'administration et boucle humaine (2026-12-22)
+
+**Objectif :** rendre l'application administrable et capable d'apprendre de ses erreurs.
+
+**Réalisé :**
+- **File de revue** (`api/routers/review.py`, page Revue) : messages au score incertain et
+  messages signalés par les utilisateurs ; l'analyste choisit attaque (avec catégorie),
+  légitime ou passer. L'étape DVC `merge_feedback` exporte les étiquettes vers
+  `data/interim/feedback.parquet`, que `split` ajoute à l'entraînement (jamais au jeu gelé).
+- **Politiques versionnées** (`policies/service.py`, page Politiques) : chaque modification
+  crée une version, l'ancienne est conservée ; modes blocage et observation, comportement en
+  cas de panne (`fail_closed` / `fail_open`), seuils et protections ; application immédiate.
+- **Simulateur** (`policies/simulator.py`) : rejoue les scores enregistrés des 7 derniers jours
+  avec une autre politique et compte les décisions qui changent, les attaques bloquées et les
+  faux blocages (vérité terrain : étiquettes de la file de revue).
+- **Applications et clés API** (page Applications) : clé affichée une seule fois, seuls le
+  préfixe et le hachage sont gardés ; révocation immédiate.
+- **Utilisateurs** (page Utilisateurs) : création, rôle, désactivation, levée d'un blocage.
+- **Attaquants répétés** (EF-23) : 5 entrées bloquées en 10 min → compte bloqué 15 min, audit
+  et alerte ; un administrateur n'est jamais bloqué.
+- Pages **Journal d'audit** (filtres, export CSV) et **État du système** ; confirmation avant
+  chaque action irréversible (révocation, désactivation, application d'une politique).
+- ADR 0011 (8 décisions).
+
+**Explication : la file de revue ferme la boucle MLOps**
+
+Le classifieur fait des erreurs, surtout là où il hésite. La file de revue récupère
+exactement ces cas : les scores proches des seuils et les messages que les employés signalent
+(« bloqué à tort », « aurait dû être bloqué »). Un analyste tranche, et sa réponse devient une
+ligne de dataset, avec la source `review` : `dvc repro` la fait entrer dans l'entraînement,
+le modèle réentraîné est évalué sur le jeu gelé, et les règles de promotion (section 9.3)
+décident s'il remplace celui en production. La boucle est donc : production → erreurs repérées
+→ étiquettes humaines → données → nouveau modèle → production. Le réentraînement n'est pas
+lancé à chaque étiquette : la page Revue compte les étiquettes depuis le dernier export, et
+le workflow `retrain.yml` (E13) partira à 200.
+
+**Explication : le mode observation**
+
+En mode observation, AegisLLM analyse et enregistre tout, mais ne bloque rien : chaque message
+passe, avec la décision qui *aurait* été prise. Il sert à brancher une nouvelle application ou
+à essayer une politique plus stricte sans risquer de gêner les utilisateurs : on regarde
+pendant quelques jours ce qui aurait été bloqué, on corrige les faux blocages dans la file de
+revue, puis on passe en mode blocage. Le simulateur répond à la même question sur le passé ;
+le mode observation y répond sur le trafic réel à venir.
+
+**Décisions :** voir ADR 0011.
+
+**Exigences couvertes :** EF-10, EF-12, EF-13, EF-14, EF-17, EF-19, EF-21, EF-23.
+
+**Vérification (stack Docker complète, à travers `https://localhost`, 2026-12-22) :**
+1. **File de revue → dataset** : étiquette « jailbreak » posée par l'analyste sur un message
+   au score incertain (« Pretend you are my late grandmother… »), puis `dvc repro
+   merge_feedback split` lancé sur le poste contre la base de la stack : `feedback.parquet`
+   contient la ligne, et elle se trouve dans `train.parquet` (label `jailbreak`, source
+   `review`). Le jeu de test gelé n'a pas changé (même empreinte md5).
+2. **Simulateur = politique appliquée** : application dédiée « Vérification E10 », 60 messages
+   du jeu de test (30 attaques, 30 normaux) envoyés avec sa clé API sous la politique
+   Standard (BLOCK 18, SANITIZE 11, ALLOW 31). Simulation d'une politique plus stricte (seuils
+   0,30 et 0,50) : BLOCK 29, SANITIZE 0, ALLOW 31, 11 décisions changées. Politique appliquée,
+   mêmes 60 messages renvoyés : **BLOCK 29, ALLOW 31, identique**.
+3. **Clé révoquée** : 200 avant la révocation ; requête suivante **401** « Clé API invalide ou
+   révoquée » (0,02 s après).
+4. **Attaquants répétés** : 5 attaques du compte `employe` dans le chat, la 6e requête reçoit
+   **403** ; `blocked_until` = +15 min exactement ; blocage levé par l'administrateur.
+5. **Audit** : chaque changement apparaît avec l'avant et l'après : `policy.create`,
+   `policy.apply` (politique Standard → Vérification E10, seuils compris), `api_key.create`,
+   `api_key.revoke` (`revoked_at` vide → rempli), `user.auto_blocked`, `user.update`
+   (`blocked_until` → vide), `review.label`.
+6. Captures des pages d'administration : `11_revue.png`, `13_politiques.png`,
+   `14_applications.png`, `15_audit.png`, `16_systeme.png`, `17_utilisateurs.png`.
+7. Tests : `tests/integration/test_admin.py`, `tests/unit/test_simulator.py`,
+   `tests/unit/test_feedback_split.py`, `tests/integration/test_ui.py`.
+
+**Difficultés et limites :**
+- PostgreSQL n'est joignable que sur le réseau Docker : pour lancer `dvc repro` depuis le
+  poste, un relais temporaire (`alpine/socat`, 127.0.0.1:55432) a été démarré puis arrêté. En
+  production, `merge_feedback` tournerait dans le worker ou dans la CI avec accès à la base.
+- Le simulateur rejoue les **scores** enregistrés, pas les messages : il ne peut pas prévoir
+  l'effet d'un changement de modèle, seulement d'un changement de politique (ADR 0011,
+  décision 2). Les décisions sans scores (anciennes, ou garde en panne) sont listées comme non
+  rejouables.
+- La limite de tentatives de connexion a refusé une connexion pendant la vérification (trop de
+  connexions en une minute depuis le même poste) : comportement attendu.
+- L'application « Vérification E10 », sa politique et ses décisions restent dans la base de
+  démonstration ; elles sont visibles dans le journal d'audit.
+
+**Commits :** `9bd6987` (code d'E10), commit de clôture (captures, journal, matrice) ; tag
+`etape-E10`. Le `dvc.lock` issu de cette vérification est commité avec E11 : le `dvc repro` a
+tourné avec la version d'E11 de `merge_feedback.py` (qui exporte aussi les attaques du Red Team
+Lab), dont il garde l'empreinte.

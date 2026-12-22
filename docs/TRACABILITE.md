@@ -18,20 +18,20 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-07 | Analyseur de prompt | Obligatoire | E4, E6 | `api/routers/analyze.py`, `ui/app_pages/2_Analyseur.py` | `tests/integration/test_analyze.py`, `tests/integration/test_ui.py` | fait | 905877e |
 | EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`), `ui/app_pages/2_Analyseur.py` | `tests/integration/test_compare.py`, `tests/integration/test_ui.py` | fait | 905877e |
 | EF-09 | Signalement d'erreur | Obligatoire | E4, E6 | `api/routers/feedback.py`, `ui/app_pages/1_Chat.py` | `tests/integration/test_api_misc.py`, `tests/integration/test_ui.py` | fait | 905877e |
-| EF-10 | File de revue | Obligatoire | E10 | `api/routers/review.py`, `data/merge_feedback.py`, `ui/pages/3_Revue.py` | `tests/integration/test_review.py` | à faire | |
+| EF-10 | File de revue | Obligatoire | E10 | `api/routers/review.py`, `data/merge_feedback.py`, `ui/app_pages/3_Revue.py` | `tests/integration/test_admin.py`, `tests/unit/test_feedback_split.py` | fait (étiquette → `dvc repro merge_feedback split` → `train.parquet`, vérifié sur la stack) | 9bd6987, clôture E10 |
 | EF-11 | Red Team Lab | Obligatoire | E11 | `redteam/campaigns.py`, `api/routers/redteam.py` | `tests/integration/test_redteam.py`, rapport de campagne | à faire | |
-| EF-12 | Politiques | Obligatoire | E10 | `policies/service.py`, `api/routers/policies.py` | `tests/integration/test_policies.py` | à faire | |
-| EF-13 | Simulateur de politique | Obligatoire | E10 | `policies/simulator.py` | `tests/unit/test_simulator.py` | à faire | |
-| EF-14 | Applications protégées et clés API | Obligatoire | E10 | `api/routers/apps.py`, `api/security.py` | `tests/integration/test_api_keys.py` | à faire | |
+| EF-12 | Politiques | Obligatoire | E10 | `policies/service.py`, `api/routers/policies.py`, `ui/app_pages/5_Politiques.py` | `tests/integration/test_admin.py` | fait (versions, modes, protections, application immédiate) | 9bd6987, clôture E10 |
+| EF-13 | Simulateur de politique | Obligatoire | E10 | `policies/simulator.py` | `tests/unit/test_simulator.py`, `tests/integration/test_admin.py` | fait (prévision identique au résultat réel sur 60 messages) | 9bd6987, clôture E10 |
+| EF-14 | Applications protégées et clés API | Obligatoire | E10 | `api/routers/apps.py`, `api/security.py`, `ui/app_pages/7_Applications.py` | `tests/integration/test_admin.py` | fait (clé révoquée refusée à la requête suivante) | 9bd6987, clôture E10 |
 | EF-15 | Gestion des modèles | Obligatoire | E2, E7 | `models/registry.py`, `api/routers/models.py` | `tests/integration/test_registry.py` | fait (registre, CLI, routes `/models`, page Modèles ; `tests/integration/test_models_api.py`) | 26bcfc2, b51407d |
 | EF-16 | Surveillance | Obligatoire | E6, E9 | `api/routers/monitoring.py` (`/stats`, `/alerts`), `ui/app_pages/6_Surveillance.py`, `monitoring/` | `tests/integration/test_monitoring.py`, `tests/integration/test_alerting.py`, `tests/integration/test_ui.py` | fait (Prometheus, 3 tableaux Grafana, alertes 15.3, dérive Evidently, vérifiés sur la stack) | 905877e, 8caaf10, clôture E9 |
-| EF-17 | Journal d'audit | Obligatoire | E4, E10 | `db/models.py` (`audit_log`), `api/routers/audit.py` | `tests/integration/test_api_misc.py`, `test_auth.py` | en cours (journal, filtres, CSV faits ; actions admin en E10) | 34c3449 |
+| EF-17 | Journal d'audit | Obligatoire | E4, E10 | `db/models.py` (`audit_log`), `api/routers/audit.py` | `tests/integration/test_api_misc.py`, `test_auth.py` | fait (toutes les actions d'administration, avec l'avant et l'après) | 34c3449, 9bd6987, clôture E10 |
 | EF-18 | Trust Report | Obligatoire | E13 | `scripts/trust_report.py`, `ui/pages/10_Trust.py` | `tests/unit/test_trust_report.py` | à faire | |
-| EF-19 | Gestion des utilisateurs | Obligatoire | E10 | `api/routers/users.py` | `tests/integration/test_users.py` | à faire | |
+| EF-19 | Gestion des utilisateurs | Obligatoire | E10 | `api/routers/users.py`, `ui/app_pages/12_Utilisateurs.py` | `tests/integration/test_admin.py` | fait | 9bd6987, clôture E10 |
 | EF-20 | Client Python `aegis-client` | Obligatoire | E11 | `client/aegis-client/` | `client/aegis-client/tests/` | à faire | |
-| EF-21 | État du système | Obligatoire | E9, E10 | `api/routers/health.py` | `tests/integration/test_api_misc.py`, `test_failure_modes.py` | en cours (API, PostgreSQL, MLflow, modèle, Ollama ; alertes « LLM indisponible » vérifiées en E9 ; page État du système en E10) | 34c3449, 5816800, 8caaf10 |
+| EF-21 | État du système | Obligatoire | E9, E10 | `api/routers/health.py` | `tests/integration/test_api_misc.py`, `test_failure_modes.py` | fait (API, PostgreSQL, MLflow, modèle, Ollama ; alertes en E9 ; page État du système en E10) | 34c3449, 5816800, 8caaf10, 9bd6987, clôture E10 |
 | EF-22 | Scan des documents | Optionnel | — | `guards/document_scan.py` | À définir si l'extension est faite | à faire | |
-| EF-23 | Blocage des attaquants répétés | Obligatoire | E10 | `api/deps.py`, `guards/decision.py` | `tests/integration/test_repeat_attackers.py` | à faire | |
+| EF-23 | Blocage des attaquants répétés | Obligatoire | E10 | `api/deps.py`, `guards/decision.py` | `tests/integration/test_admin.py`, `tests/integration/test_alerting.py` | fait (5 attaques en 10 min → 15 min, levée par l'admin) | 9bd6987, clôture E10, ad4bdf7 |
 | EF-24 | Comportements anormaux (Isolation Forest) | Obligatoire | E9 | `models/train_behavior.py`, `monitoring/behavior.py`, `api/routers/monitoring.py` (`/users/risk`) | `tests/unit/test_behavior.py`, MLflow (`aegis-behavior-model`) | fait (80 % des attaquants simulés signalés, 1 % des employés, 3 raisons) | 8caaf10, clôture E9 |
 
 > EF-22 est marquée « Obligatoire » dans le tableau de la section 3 mais « extension optionnelle » en
@@ -75,7 +75,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | E7 | Augmentation des données et modèles avancés | terminé | `etape-E7` |
 | E8 | Déploiement Docker complet | terminé | `etape-E8` |
 | E9 | Surveillance et observabilité | terminé | `etape-E9` |
-| E10 | Administration et boucle humaine | à faire | |
+| E10 | Administration et boucle humaine | terminé | `etape-E10` |
 | E11 | Red Team Lab et client Python | à faire | |
 | E12 | Tests complets et évaluation de la sécurité | à faire | |
 | E13 | CI/CD, Trust Report et livraison | à faire | |
