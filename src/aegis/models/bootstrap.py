@@ -17,7 +17,7 @@ Usage (dans le conteneur worker) : python -m aegis.models.bootstrap
 from __future__ import annotations
 
 import logging
-import subprocess  # nosec B404 : commandes fixes, sans entrée utilisateur
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 

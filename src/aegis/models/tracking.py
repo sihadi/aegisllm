@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-import subprocess  # nosec B404 : appel fixe à git, sans entrée utilisateur
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 
@@ -34,7 +34,7 @@ def git_commit() -> str:
     if commit := os.environ.get("GIT_COMMIT"):
         return commit
     try:
-        out = subprocess.run(  # nosec B603
+        out = subprocess.run(  # nosec B603 B607
             ["git", "rev-parse", "HEAD"],  # noqa: S607
             capture_output=True,
             text=True,

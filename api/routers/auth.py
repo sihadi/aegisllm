@@ -22,7 +22,10 @@ GENERIC_FAILURE = "Identifiant ou mot de passe incorrect."
 class LoginRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
-        json_schema_extra={"examples": [{"username": "analyste", "password": "••••••••••"}]},
+        json_schema_extra={
+            # exemple de la documentation OpenAPI, pas un mot de passe
+            "examples": [{"username": "analyste", "password": "••••••••••"}]  # nosec B105
+        },
     )
 
     username: str = Field(min_length=1, max_length=64)
@@ -69,7 +72,8 @@ def login(request: Request, body: LoginRequest, db: DbSession) -> TokenResponse:
     summary="Utilisateur connecté et son rôle",
 )
 def me(principal: Annotated[Principal, Depends(require_role(*ALL_ROLES))]) -> MeResponse:
-    assert principal.user is not None  # require_role sans api_key : toujours un utilisateur
+    if principal.user is None:  # require_role sans api_key : toujours un utilisateur
+        raise RuntimeError("principal sans utilisateur")
     return MeResponse(
         id=principal.user.id, username=principal.user.username, role=principal.user.role
     )

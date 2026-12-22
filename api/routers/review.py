@@ -33,7 +33,8 @@ def _proposal(scores: dict[str, float]) -> str:
 
 def _item(db: DbSession, item: models.ReviewItem) -> ReviewItemOut:
     d = db.get(models.Decision, item.decision_id)
-    assert d is not None  # clé étrangère ON DELETE CASCADE
+    if d is None:  # impossible : clé étrangère ON DELETE CASCADE
+        raise RuntimeError(f"décision {item.decision_id} absente")
     history = repo.conversation_history(db, d.conversation_id, 6)[:-1] if d.conversation_id else []
     return ReviewItemOut(
         id=item.id,

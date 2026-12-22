@@ -150,7 +150,8 @@ def load_events(session: Session, since: datetime) -> dict[uuid.UUID, list[Event
     )
     out: dict[uuid.UUID, list[Event]] = defaultdict(list)
     for d in rows:
-        assert d.user_id is not None
+        if d.user_id is None:  # exclu par la requête (user_id non nul)
+            continue
         out[d.user_id].append(to_event(d, d.id in reported))
     return out
 

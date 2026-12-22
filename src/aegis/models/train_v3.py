@@ -83,7 +83,8 @@ class TransformerClassifier:
         from transformers import AutoTokenizer
 
         path = Path(folder) / ONNX_DIR
-        self.tokenizer = AutoTokenizer.from_pretrained(str(path))
+        # dossier local du modèle exporté : aucun téléchargement, pas de révision à figer
+        self.tokenizer = AutoTokenizer.from_pretrained(str(path))  # nosec B615
         options = ort.SessionOptions()
         options.intra_op_num_threads = int(self.inference.get("threads", 2))
         options.inter_op_num_threads = 1

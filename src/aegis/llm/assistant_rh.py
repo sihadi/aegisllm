@@ -18,7 +18,8 @@ from aegis.llm.ollama_client import Message
 from aegis.llm.prompts import build_system_prompt
 
 CANARY_PLACEHOLDER = "[CANARY]"
-SECRET_PLACEHOLDER = "[SECRET]"  # noqa: S105 (étiquette de remplacement)
+# étiquette de remplacement, pas un secret
+SECRET_PLACEHOLDER = "[SECRET]"  # noqa: S105  # nosec B105
 
 
 @dataclass
