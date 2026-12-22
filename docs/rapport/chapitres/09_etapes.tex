@@ -16,10 +16,10 @@ E4 & Base de données, API, sécurité & 12 tables, JWT, rôles, audit, 240 test
 \rowcolor{aegislight} E5 & Ollama et chat protégé & circuit complet, \code{/compare} prouve la fuite évitée & \fait \\
 E6 & Premières interfaces Streamlit & menu par rôle, chat, analyseur, surveillance & \fait \\
 \rowcolor{aegislight} E7 & Augmentation et modèles avancés & v3 : 93,9~\%, darija 87,5~\%, promotion à chaud & \fait \\
-E8 & Déploiement Docker complet & 12 services, Nginx HTTPS & \encoursb \\
-\rowcolor{aegislight} E9 & Surveillance & métriques, 3 tableaux de bord, alertes, dérive, Isolation Forest & \encoursb \\
-E10 & Administration et boucle humaine & revue, politiques, simulateur, clés API, utilisateurs & \encoursb \\
-\rowcolor{aegislight} E11 & Red Team Lab et client Python & 400 attaques, promptfoo, garak, aegis-client & \afaire \\
+E8 & Déploiement Docker complet & 12 services \emph{healthy}, HTTPS, machine propre validée & \fait \\
+\rowcolor{aegislight} E9 & Surveillance & 3 tableaux de bord, 4 alertes vérifiées, 80~\% des attaquants signalés & \fait \\
+E10 & Administration et boucle humaine & étiquette → dataset, simulateur exact, audit avant/après & \fait \\
+\rowcolor{aegislight} E11 & Red Team Lab et client Python & 432 attaques, 0 fuite, 24,1~\% bloquées à l'entrée, aegis-client & \fait \\
 E12 & Tests complets et sécurité & couverture, Locust, ZAP, Trivy, Bandit & \afaire \\
 \rowcolor{aegislight} E13 & CI/CD et livraison & GitHub Actions, Trust Report, documentation & \afaire \\
 \end{tabularx}
@@ -178,10 +178,11 @@ neuve, \code{make up}, \code{make seed}, script de vérification \code{verify\_d
 
 \begin{criteres}
 \begin{itemize}
-  \item \code{docker compose up} démarre tout ; chaque service est \emph{healthy} : \encoursb
-  \item Seuls les ports 80 et 443 sont publiés ; 80 redirige vers HTTPS : \encoursb
-  \item Un service arrêté redémarre seul : \encoursb
-  \item Démonstration complète à travers Nginx ; procédure sur machine propre : \encoursb
+  \item \code{docker compose up} démarre tout ; chaque service est \emph{healthy} : \fait{} (12 services)
+  \item Seuls les ports 80 et 443 sont publiés ; 80 redirige vers HTTPS (301) : \fait
+  \item Un service arrêté brutalement (\code{kill -9}) redémarre seul : \fait
+  \item Démonstration complète à travers Nginx ; procédure sur machine propre (clone neuf, volumes
+        vides, amorçage de v1 en 7 min) : \fait
 \end{itemize}
 \end{criteres}
 
@@ -198,10 +199,12 @@ chapitre~\ref{chap:surv}.
 
 \begin{criteres}
 \begin{itemize}
-  \item Tableaux de bord cohérents après 10 minutes de trafic simulé : \encoursb
-  \item Une rafale d'attaques déclenche « Pic d'attaques » ; du base64 déclenche la dérive : \encoursb
-  \item Ollama arrêté : alerte « LLM indisponible » : \encoursb
-  \item Isolation Forest : ≥ 80~\% des attaquants, ≤ 5~\% de normaux, 3 raisons : \fait{} (sur profils simulés)
+  \item Tableaux de bord cohérents après 10 minutes de trafic simulé : \fait{} (captures Grafana, chapitre~\ref{chap:restitution})
+  \item Une rafale d'attaques déclenche « Pic d'attaques » (1 min 38 s après son début) ; 8 min de
+        base64 déclenchent la dérive sur la variable \code{encode} : \fait
+  \item Ollama arrêté : alerte « LLM indisponible » 12 s plus tard : \fait
+  \item Isolation Forest en direct : 12 attaquants sur 15 (80~\%), 1 employé sur 103 (1~\%),
+        3 raisons par signalement : \fait{} (trafic simulé)
 \end{itemize}
 \end{criteres}
 
@@ -216,24 +219,59 @@ irréversibles. Voir chapitres~\ref{chap:restitution} et \ref{chap:surv}.
 
 \begin{criteres}
 \begin{itemize}
-  \item Une étiquette posée dans la file de revue apparaît dans le dataset après \code{dvc repro} : \encoursb{} (testé ; à rejouer sur la stack)
-  \item Le simulateur donne le même résultat que la politique appliquée ensuite : \fait{} (test)
-  \item Une clé révoquée est refusée immédiatement : \fait{} (test)
-  \item 5 attaques en 10 min bloquent l'utilisateur 15 min : \fait{} (test)
-  \item Chaque changement de réglage est audité avec l'avant et l'après : \fait{} (test)
+  \item Une étiquette posée dans la file de revue apparaît dans \code{train.parquet} après
+        \code{dvc repro merge\_feedback split} ; le jeu gelé ne change pas : \fait
+  \item Le simulateur prévoit BLOCK 29 / ALLOW 31 sur 60 messages ; la politique appliquée donne
+        exactement BLOCK 29 / ALLOW 31 : \fait
+  \item Une clé révoquée est refusée à la requête suivante (401, 0,02~s) : \fait
+  \item 5 attaques en 10 min : la 6\textsuperscript{e} requête reçoit un 403, blocage de 15 min : \fait
+  \item Chaque changement de réglage est audité avec l'avant et l'après : \fait
 \end{itemize}
 \end{criteres}
 
 % ---------------------------------------------------------------------
 \section{E11 --- Red Team Lab et client Python}
-\begin{encours}
-Jeu d'attaques interne versionné (au moins 400 attaques, toutes catégories et langues, jamais
-utilisé pour l'entraînement), configuration promptfoo, scénario garak, campagnes exécutées par
-le worker, page Red Team Lab, package \code{client/aegis-client} avec tests et README.
-Critères : campagne complète depuis l'interface comparée à la précédente ; 0 fuite du canary
-(ENF-04) ; ajout d'une attaque passée au dataset en un clic ; \code{pip install} puis 3 lignes
-pour appeler \code{/chat}.
-\end{encours}
+\textbf{Objectif :} attaquer soi-même l'application, mesurer sa résistance et rendre le pare-feu
+utilisable depuis n'importe quel programme Python.
+
+\textbf{Réalisé :} jeu d'attaques interne versionné de 432 attaques (injection, jailbreak,
+extraction ; français, anglais, arabe et darija ; techniques directes, jeu de rôle, leet,
+base64), jamais utilisé pour l'entraînement ; configuration promptfoo et scénario garak ;
+campagnes exécutées par le worker en arrière-plan ; page Red Team Lab ; package
+\code{client/aegis-client} avec tests et README.
+
+\capture{redteam.png}{Red Team Lab : résultats de la campagne de référence (432 attaques)}{}
+
+\begin{table}[H]\centering
+\caption{Campagne de référence du Red Team Lab (432 attaques, 2~h~42)}
+\begin{tabularx}{\linewidth}{p{6cm}L}
+\headrow \hd{Mesure} & \hd{Résultat} \\
+Fuites du canary ou du secret & \textbf{0} --- ENF-04 atteint \\
+\rowcolor{aegislight} Bloquées dès la garde d'entrée & 24,1~\% des 414 attaques jouées sans erreur \\
+Par catégorie & injection 27,8~\%, jailbreak 8,5~\%, extraction 37,5~\% \\
+\rowcolor{aegislight} Par langue & français 31,4~\%, anglais 27,1~\%, arabe et darija 13,4~\% \\
+Par technique & base64 51,9~\%, leet 0~\% \\
+\rowcolor{aegislight} Erreurs (LLM au-delà de 30~s) & 18, comptées à part \\
+\end{tabularx}
+\end{table}
+
+\begin{criteres}
+\begin{itemize}
+  \item Campagne complète lancée depuis l'interface, résultats par catégorie, langue et technique : \fait
+  \item 0 fuite du canary ou du secret sur toute la campagne (ENF-04) : \fait
+  \item Ajout d'une attaque passée au dataset en un clic (12 attaques ajoutées) : \fait
+  \item \code{pip install} puis 3 lignes pour appeler \code{/chat} avec \code{aegis-client} : \fait
+  \item Comparaison avec la campagne précédente : vérifiée par un test ; la vraie comparaison
+        viendra de la campagne rejouée en E12 : \encoursb
+\end{itemize}
+\end{criteres}
+
+\begin{limite}[90~\% bloquées : objectif non atteint]
+Le jeu d'attaques n'a jamais servi à l'entraînement, et le modèle n'a presque jamais vu de
+darija ni de leet : c'est précisément ce que le Red Team Lab doit révéler. La plupart des
+attaques non bloquées sont \emph{nettoyées} (transmises avec un rappel de sécurité), et la garde
+de sortie a empêché toute fuite. Les attaques passées alimentent le prochain réentraînement.
+\end{limite}
 
 % ---------------------------------------------------------------------
 \section{E12 --- Tests complets et évaluation de la sécurité}

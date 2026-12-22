@@ -127,8 +127,8 @@ Sept règles encadrent tout le développement :
 \begin{tikzpicture}[x=1.12cm,y=1cm]
   \foreach \i/\t/\c in {0/Dépôt/aegisallow,1/Données/aegisallow,2/Modèle v1/aegisallow,3/Gardes/aegisallow,
                         4/API/aegisallow,5/LLM/aegisallow,6/Interface/aegisallow,7/Modèles v2-v3/aegisallow,
-                        8/Docker/aegissanitize,9/Surveillance/aegissanitize,10/Admin/aegissanitize,
-                        11/Red Team/aegisgrey,12/Tests/aegisgrey,13/Livraison/aegisgrey}
+                        8/Docker/aegisallow,9/Surveillance/aegisallow,10/Admin/aegisallow,
+                        11/Red Team/aegisallow,12/Tests/aegissanitize,13/Livraison/aegisgrey}
   { \node[circle,fill=\c,text=white,font=\scriptsize\bfseries,minimum size=8mm] (e\i) at (\i,0) {E\i};
     \node[font=\tiny,rotate=55,anchor=west,text=aegisink] at ($(e\i.north)+(0,0.08)$) {\t}; }
   \foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,12} \draw[thick,aegisgrey!60] (e\i) -- (e\j);

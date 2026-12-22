@@ -45,6 +45,9 @@ Jeu de données presque tout en anglais & augmentation locale par Ollama, avec f
 Promotion bloquée par le téléchargement du modèle & rechargement dans un fil séparé ; l'ancien modèle sert entre-temps \\
 \rowcolor{aegislight} Evidently incompatible avec pandas 3 & passage à Evidently 0.7.23 et correctif d'import \\
 Première latence de la garde à 122~ms & mise en cache de la liste des n-grammes : p95 31,8~ms \\
+\rowcolor{aegislight} Grafana derrière Nginx refusait le navigateur (403) & en-têtes du proxy répétés dans chaque bloc \code{location} \\
+Rafale cachée par le blocage des attaquants & les refus des comptes bloqués comptent dans le pic d'attaques \\
+\rowcolor{aegislight} Modèle LLM jamais rechargé après un redémarrage & préchargement au démarrage, modèle gardé en mémoire \\
 \end{tabularx}
 \end{table}
 
@@ -65,6 +68,27 @@ l'absence d'erreur.
 gitleaks a bloqué deux commits : il a pris de faux mots de passe de test et une valeur fictive de
 code d'accès pour de vrais secrets. Le contrôle fonctionne ; plutôt que d'exclure tout le dossier
 des tests, chaque ligne concernée est marquée une par une.
+
+\subsection{Un simulateur qui ressemblait à un robot}
+Le premier essai du modèle de comportement en direct a signalé 16 employés simulés sur 20. Le
+modèle avait raison : le simulateur leur faisait envoyer un message toutes les 14 secondes, au
+rythme d'un script, et leur attribuait des attaques. Une fois les sessions rejouées au rythme de
+l'historique, 1 employé sur 103 a été signalé. Leçon : un mauvais résultat peut venir des données
+de test autant que du modèle.
+
+\subsection{Une règle Nginx qui en efface d'autres}
+Grafana répondait 403 à chaque requête du navigateur, alors que le script de vérification du
+déploiement passait. Dans Nginx, un \code{proxy\_set\_header} placé dans un bloc \code{location}
+remplace \emph{tous} ceux du serveur : Grafana recevait un mauvais en-tête \code{Host} et
+refusait les requêtes au nom de sa protection contre la falsification. Seul un vrai navigateur
+pouvait le révéler.
+
+\subsection{Un modèle qui ne se chargeait jamais}
+Après un redémarrage d'Ollama, la campagne Red Team restait bloquée. Charger le modèle de 2~Go
+depuis le disque prenait plus de 30~s ; l'API coupait l'appel à 30~s ; Ollama abandonnait alors
+le chargement, et la question suivante recommençait. En plus, l'API envoyait à chaque appel une
+durée de maintien de 30 minutes qui annulait le réglage « 24 h » du conteneur. Correctif : le
+modèle est chargé au démarrage du conteneur, sans délai, et n'est plus jamais déchargé.
 
 \section{Limites actuelles}
 

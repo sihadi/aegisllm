@@ -114,8 +114,26 @@ def main():
     crop(figs / "entree.png", "entree.png", (0, 85, 1576, 416))
     for f in caps.glob("*.png"):
         shutil.copy(f, OUT / f.name)
-    for f in ["grafana_securite", "revue", "08_modeles"]:  # pages longues : on garde le haut
-        crop(OUT / f"{f}.png", f"{f}_top.png", (0, 0, 1440, 900))
+    tops = [
+        "grafana_securite",
+        "revue",
+        "08_modeles",
+        "07_accueil_admin",
+        "sombre_surveillance",
+        "redteam",
+    ]
+    for f in tops:  # pages longues : on garde le haut, au format 16:10
+        with Image.open(OUT / f"{f}.png") as im:
+            w, h = im.size
+        crop(OUT / f"{f}.png", f"{f}_top.png", (0, 0, w, min(h, round(w * 10 / 16))))
+    tools = {  # diapositive « outils » : zone utile de chaque interface, au format 1,9:1
+        "mlflow_registre": (200, 30, 1440, 683),
+        "minio": (0, 0, 1100, 580),
+        "langfuse_trace": (210, 40, 1440, 687),
+        "prometheus": (0, 0, 1440, 758),
+    }
+    for f, box in tools.items():
+        crop(OUT / f"{f}.png", f"{f}_tool.png", box)
     print("assets :", len(list(OUT.glob("*.png"))))
 
 

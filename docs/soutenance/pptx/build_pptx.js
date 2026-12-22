@@ -395,8 +395,8 @@ section("Plateforme");
 // 13. Interface
 {
   const s = content("interface", "Interfaces", "12 pages Streamlit, selon le rôle");
-  img(s, "new_home.png", 0.6, 1.65, 5.9, 3.7, { frame: true, name: "Accueil, mode clair" });
-  img(s, "dark_surveillance.png", 6.85, 1.65, 5.9, 3.7, { frame: true, name: "Surveillance, mode sombre" });
+  img(s, "07_accueil_admin_top.png", 0.6, 1.65, 5.9, 3.7, { frame: true, name: "Accueil, mode clair" });
+  img(s, "sombre_surveillance_top.png", 6.85, 1.65, 5.9, 3.7, { frame: true, name: "Surveillance, mode sombre" });
   text(s, "Mode clair — accueil administrateur", { x: 0.6, y: 5.5, w: 5.9, h: 0.35, fontSize: 13, color: MUTED, align: "center" });
   text(s, "Mode sombre — surveillance", { x: 6.85, y: 5.5, w: 5.9, h: 0.35, fontSize: 13, color: MUTED, align: "center" });
   const roles = [["Employé", "chat protégé", "violet"], ["Analyste", "analyseur, revue, surveillance, Red Team", "magenta"], ["Administrateur", "modèles, politiques, utilisateurs, clés API", "cyan"]];
@@ -416,7 +416,24 @@ section("Plateforme");
   card(s, 9.1, 4.6, 3.65, 2.2, { accent: "violet", title: "Outils", body: ["Prometheus et 3 tableaux Grafana", "Alertes : pic d'attaques, latence", "Evidently : dérive des messages"], size: 13 });
 }
 
-// 15. Administration
+// 15. Outils de la stack
+{
+  const s = content("outils", "Outils MLOps", "Chaque brique a son interface");
+  const tools = [
+    ["mlflow_registre_tool.png", "MLflow", "Runs, métriques et registre : alias production et staging", "violet"],
+    ["minio_tool.png", "MinIO", "Stockage S3 : données DVC, artefacts MLflow, rapports", "magenta"],
+    ["langfuse_trace_tool.png", "Langfuse", "Trace de chaque appel au LLM : décisions, latence, sans secret", "cyan"],
+    ["prometheus_tool.png", "Prometheus", "Métriques brutes de l'API et du worker, alertes", "amber"],
+  ];
+  tools.forEach(([f, t, d, a], i) => {
+    const x = 0.6 + (i % 2) * 6.2, y = 1.6 + Math.floor(i / 2) * 2.65;
+    img(s, f, x, y + 0.08, 3.6, 2.25, { frame: true, align: "left", name: `Interface ${t}` });
+    pill(s, t, x + 3.85, y + 0.3, a, { size: 13 });
+    text(s, d, { x: x + 3.85, y: y + 0.8, w: 2.15, h: 1.4, fontSize: 13, color: C.text1 });
+  });
+}
+
+// 16. Administration
 {
   const s = content("admin", "Boucle humaine", "L'analyste améliore le modèle");
   img(s, "revue_top.png", 0.6, 1.6, 6.6, 5.2, { frame: true, name: "File de revue" });
@@ -446,7 +463,7 @@ section("Validation");
   stat(s, 0.8, 3.45, 2.8, `${r.played} / ${r.total}`, `attaques jouées à travers tout le circuit, ${r.errors} en erreur (LLM trop lent)`, "violet", { size: 40 });
   stat(s, 0.8, 4.95, 2.8, `${fr(r.blockRate)} %`, "bloquées (objectif : 90 %) ; jailbreak 8,5 %, darija 13,4 %", "magenta", { size: 40 });
   if (!r.final) pill(s, "Chiffres provisoires", 0.8, 6.45, "amber", { size: 11 });
-  img(s, "new_redteam.png", 4.1, 1.6, 5.4, 3.4, { frame: true, name: "Red Team Lab" });
+  img(s, "redteam_top.png", 4.1, 1.6, 5.4, 3.4, { frame: true, name: "Red Team Lab" });
   card(s, 4.1, 5.25, 5.4, 1.55, { accent: "violet", title: "Jeu d'attaques", body: "3 catégories × 3 langues × 8 techniques : leet, espacement, base64, jeu de rôle…", size: 13 });
   card(s, 9.8, 1.6, 2.95, 5.2, { accent: "magenta", title: "Ce qu'on apprend", body: ["La garde de sortie rattrape ce qui passe : aucune fuite", "Faiblesses : jailbreak, darija, leet et espacement", "Attaques passées → dataset en un clic", "Nouvelle campagne après correction, comparée à celle-ci"], size: 13 });
 }

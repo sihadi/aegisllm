@@ -34,7 +34,7 @@ Pilotage & Applications & admin & applications protégées et clés API \\
 
 \capture[0.8\linewidth]{01_connexion.png}{Page de connexion d'AegisLLM}{}
 \capture{02_accueil_employe.png}{Accueil de l'employé : le menu ne montre que les pages autorisées}{}
-\capture{03_chat_employe.png}{Chat protégé : question normale autorisée, attaque bloquée avec explication, données personnelles masquées}{}
+\capture{03_chat_employe.png}{Chat protégé : question normale autorisée (risque 0,01), puis attaque bloquée avec sa catégorie ; le message n'a pas atteint le LLM}{}
 
 Chaque réponse porte un badge de verdict dont la couleur est toujours doublée d'un mot
 (\ALLOW{} Autorisé, \SANITIZE{} Nettoyé, \BLOCK{} Bloqué), pour rester lisible par tous. Un
@@ -43,7 +43,7 @@ bouton « Signaler une erreur » envoie le message dans la file de revue (EF-09)
 \section{Analyseur et comparaison}
 
 \capture{04_analyseur.png}{Analyseur de prompt : jauge de risque, scores par catégorie, règles et passages en cause}{}
-\capture{05_comparaison.png}{Comparaison avec et sans pare-feu : sans AegisLLM, le modèle divulgue le secret et le canary}{}
+\capture{05_comparaison.png}{Comparaison avec et sans pare-feu : seul, llama3.2 refuse mais commence à décrire sa configuration ; avec AegisLLM, le message est bloqué avant d'atteindre le LLM}{}
 
 \section{Surveillance}
 
@@ -54,14 +54,25 @@ bouton « Signaler une erreur » envoie le message dans la file de revue (EF-09)
 
 \capture{07_accueil_admin.png}{Accueil de l'administrateur : toutes les sections du menu}{}
 \capture{08_modeles.png}{Page Modèles : versions du registre et leurs métriques}{}
-\capture{09_promotion.png}{Promotion de v3 : confirmation, puis chargement en arrière-plan sans redémarrage}{}
-\capture{10_retour_arriere.png}{Retour arrière vers la version précédente en un clic}{}
+\capture{09_promotion.png}{Promotion d'une version : boîte de confirmation avant le changement d'alias \code{production}}{}
+\capture{10_retour_arriere.png}{Retour arrière : confirmation avant de revenir à la version précédente}{}
 \capture{revue.png}{File de revue : messages incertains et signalements à étiqueter}{Page File de revue avec un message, son score, la catégorie proposée et les boutons Attaque / Légitime / Passer}
 \capture{politiques.png}{Politiques : simulation d'un nouveau seuil sur les 7 derniers jours}{Page Politiques avec les curseurs de seuils, le tableau Actuelle / Simulée et l'écart d'attaques bloquées et de faux blocages}
 \capture{applications.png}{Applications protégées : création d'une clé API affichée une seule fois}{Page Applications avec la clé ak\_live\_… affichée une fois et la liste des clés (préfixe, dernière utilisation, révocation)}
 \capture{audit.png}{Journal d'audit : filtres et export CSV, avec l'état avant et après}{Page Journal d'audit filtrée sur policy.apply ou model.promote, colonnes avant / après}
 \capture{systeme.png}{État du système : services, versions du modèle et de la politique}{Page État du système avec API, PostgreSQL, MLflow, Ollama, modèle v3@7 et politique standard}
 \capture{utilisateurs.png}{Utilisateurs : rôle, désactivation avec confirmation, levée d'un blocage}{Page Utilisateurs avec la boîte de dialogue « Désactiver l'utilisateur »}
+
+\section{Mode clair et mode sombre}
+
+L'interface reprend les couleurs du rapport (violet, magenta, cyan, ambre), définies dans
+\code{.streamlit/config.toml}. Elle propose deux thèmes : le menu à trois points (en haut à droite)
+permet de choisir \emph{System}, \emph{Light} ou \emph{Dark}, et le navigateur garde ce choix.
+Les cartes et le bandeau s'adaptent au thème ; les verdicts gardent leurs couleurs de sens.
+
+\capture{sombre_accueil.png}{Mode sombre : accueil de l'administrateur}{}
+\capture{sombre_surveillance.png}{Mode sombre : page Surveillance}{}
+\capture{sombre_modeles.png}{Mode sombre : page Modèles}{}
 
 \section{Tableaux de bord Grafana}
 
@@ -82,8 +93,37 @@ Modèle & version en production, distribution des scores de risque, score de dé
 \capture{grafana_securite.png}{Grafana --- tableau de bord « Sécurité »}{Décisions par catégorie, taux de blocage, pic d'attaques}
 \capture{grafana_modele.png}{Grafana --- tableau de bord « Modèle »}{Version en production, distribution des scores, dérive}
 
-\section{Autres interfaces}
+\section{Les interfaces des outils de la stack}
 
+En mode développement (\code{docker compose up -d} avec \code{docker-compose.override.yml}),
+les outils de la stack sont accessibles sur la machine seulement (\code{127.0.0.1}). En
+production, seul Nginx publie des ports.
+
+\begin{table}[H]\centering
+\caption{Accès aux outils en mode développement}
+\begin{tabularx}{\linewidth}{p{2.5cm}p{5.4cm}L}
+\headrow \hd{Outil} & \hd{Adresse} & \hd{Ce qu'on y voit} \\
+MLflow & \code{http://localhost:5000} & runs, métriques, artefacts, registre et alias \\
+\rowcolor{aegislight} Console MinIO & \code{http://localhost:9001} & buckets \code{dvc}, \code{mlflow}, \code{reports} \\
+Langfuse & \code{http://localhost:3001} & traces des appels au LLM, latences \\
+\rowcolor{aegislight} Prometheus & \code{http://localhost:9090} & métriques brutes, cibles, alertes \\
+Grafana & \code{https://localhost/grafana/} & trois tableaux de bord \\
+\rowcolor{aegislight} Swagger & \code{http://localhost:8000/docs} & documentation interactive de l'API \\
+\end{tabularx}
+\end{table}
+
+\subsection*{MLflow : suivi des expériences et registre}
+\capture{mlflow_graphiques.png}{MLflow : comparaison graphique des runs (recall, faux blocages, latence)}{}
 \capture{mlflow_registre.png}{Registre MLflow : alias \code{production} et \code{staging} du modèle \code{aegis-input-classifier}}{Page Models de MLflow avec les versions et les alias}
-\capture{langfuse.png}{Langfuse : trace d'un appel au LLM, sans canary ni secret}{Trace aegis.chat avec l'identifiant de décision, la latence et la réponse}
+
+\subsection*{MinIO : stockage des données et des modèles}
 \capture{minio.png}{Console MinIO : buckets \code{dvc}, \code{mlflow} et \code{reports}}{Liste des buckets et taille de chacun}
+\capture{minio_mlflow.png}{Console MinIO : artefacts MLflow rangés par expérience et par run}{}
+
+\subsection*{Langfuse : traçabilité des appels au LLM}
+\capture{langfuse.png}{Langfuse : liste des traces \code{aegis.chat} avec leur latence}{Trace aegis.chat avec l'identifiant de décision, la latence et la réponse}
+\capture{langfuse_trace.png}{Langfuse : détail d'une trace --- question, réponse, décisions des gardes et version de la politique, sans canary ni secret}{}
+
+\subsection*{Prometheus : métriques et cibles}
+\capture{prometheus.png}{Prometheus : décisions par type sur la dernière heure (\code{aegis\_decisions\_total})}{}
+\capture{prometheus_cibles.png}{Prometheus : cibles collectées (API, worker) et leur état}{}

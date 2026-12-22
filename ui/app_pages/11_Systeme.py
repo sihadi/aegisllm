@@ -10,10 +10,10 @@ import ui_state
 
 auth = ui_state.require_role("analyst", "admin")
 client = ui_state.get_client()
-LABELS = {"ok": ("Opérationnel", ":material/check_circle:"),
+LABELS = {"ok": ("En ligne", ":material/check_circle:"),
           "degraded": ("Dégradé", ":material/warning:"),
           "down": ("Arrêté", ":material/cancel:"),
-          "not_configured": ("Non configuré", ":material/remove_circle:")}  # fmt: skip
+          "not_configured": ("Absent", ":material/remove_circle:")}  # fmt: skip
 NAMES = {"api": "API", "postgres": "PostgreSQL", "mlflow": "MLflow (registre)",
          "model": "Classifieur", "ollama": "Ollama (LLM)"}  # fmt: skip
 

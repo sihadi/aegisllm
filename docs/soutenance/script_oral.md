@@ -2,13 +2,13 @@
 
 Équipe : Aya Sihadi, Mohamed Amine Lasri, Mohamed Omari Bettahi · Encadrante : Pr. Soukaina Gouraguine
 
-Généré par `pptx/build_pptx.js` à partir de `pptx/deck_content.js` : 21 diapositives, 2218 mots, soit environ 17 minutes à 130 mots par minute, avant la démonstration.
+Généré par `pptx/build_pptx.js` à partir de `pptx/deck_content.js` : 22 diapositives, 2336 mots, soit environ 18 minutes à 130 mots par minute, avant la démonstration.
 
 | Orateur | Diapositives | Durée estimée |
 |---|---|---|
-| Aya Sihadi | 1, 2, 3, 4, 5, 6, 20 | 6 min |
-| Mohamed Amine Lasri | 7, 8, 9, 10, 11, 17, 18 | 6 min |
-| Mohamed Omari Bettahi | 12, 13, 14, 15, 16, 19, 21 | 5 min |
+| Aya Sihadi | 1, 2, 3, 4, 5, 6, 21 | 6 min |
+| Mohamed Amine Lasri | 7, 8, 9, 10, 11, 18, 19 | 6 min |
+| Mohamed Omari Bettahi | 12, 13, 14, 15, 16, 17, 20, 22 | 6 min |
 
 ## Introduction
 
@@ -104,7 +104,13 @@ L'interface Streamlit compte 12 pages, et chacun ne voit que celles de son rôle
 
 Pour la surveillance, l'API publie ses métriques à Prometheus, et Grafana les présente dans trois tableaux : sécurité, service et modèle. Ici, le tableau sécurité montre les décisions par type, les attaques par catégorie et le taux de blocage par application. Des alertes se déclenchent sur un pic d'attaques ou une latence trop haute. Evidently détecte une dérive des messages, par exemple une hausse soudaine de base64. Enfin, une Isolation Forest analyse le comportement de chaque utilisateur sur des fenêtres de temps : sur du trafic simulé, elle repère 97 à 99 % des attaquants pour au plus 1,7 % d'utilisateurs normaux signalés.
 
-### 15. L'analyste améliore le modèle
+### 15. Chaque brique a son interface
+
+**Mohamed Omari Bettahi**
+
+Chaque brique de la stack a sa propre interface, accessible en mode développement. MLflow garde la trace de chaque entraînement et contient le registre, avec les alias production et staging que l'API lit pour charger le bon modèle. MinIO est notre stockage compatible S3 : il contient les données versionnées par DVC, les artefacts de MLflow et les rapports. Langfuse enregistre chaque appel au LLM, avec la question, la réponse, les décisions des gardes et la latence, sans jamais y mettre le canary ni le secret. Enfin, Prometheus collecte les métriques brutes de l'API et du worker et évalue les alertes que Grafana affiche. En production, ces outils ne sont pas exposés : seul Nginx publie des ports.
+
+### 16. L'analyste améliore le modèle
 
 **Mohamed Omari Bettahi**
 
@@ -112,13 +118,13 @@ L'humain reste dans la boucle. Quand le modèle hésite, la décision arrive dan
 
 ## Validation
 
-### 16. 432 attaques jamais vues par le modèle
+### 17. 432 attaques jamais vues par le modèle
 
 **Mohamed Omari Bettahi**
 
 Le Red Team Lab rejoue 432 attaques que le modèle n'a jamais vues pendant l'entraînement : trois catégories, trois langues et huit techniques, comme le leet speak, l'espacement des lettres, le base64 ou le jeu de rôle. Elles traversent tout le circuit, LLM compris. Le résultat le plus important : aucune fuite du canary ni du secret, grâce à la garde de sortie. En revanche, seulement 24 % des attaques sont bloquées dès l'entrée, loin de l'objectif de 90 % : 8,5 % pour les jailbreaks, 13 % en darija, et presque rien en leet speak. Les autres passent la garde d'entrée, mais le LLM refuse ou la garde de sortie masque ce qui fuirait. C'est précisément le rôle du lab : révéler ces faiblesses. Les attaques qui passent sont ajoutées au dataset en un clic, et une nouvelle campagne après réentraînement mesure le progrès.
 
-### 17. Tester le code, les données et le modèle
+### 18. Tester le code, les données et le modèle
 
 **Mohamed Amine Lasri**
 
@@ -126,25 +132,25 @@ La qualité est vérifiée à chaque commit par des hooks : Ruff pour le style e
 
 ## Bilan
 
-### 18. 14 étapes, chacune vérifiée et documentée
+### 19. 14 étapes, chacune vérifiée et documentée
 
 **Mohamed Amine Lasri**
 
 Notre démarche a été très structurée : 14 étapes faites strictement dans l'ordre, chacune avec des critères d'acceptation vérifiés avant de passer à la suivante. Pour chaque étape, le journal explique ce qui a été fait, pourquoi, comment on l'a vérifié et ce qui reste limité. La matrice de traçabilité relie les 24 exigences fonctionnelles et les 18 non fonctionnelles à leur code et à leurs tests, qui sont eux-mêmes marqués par exigence. Enfin, 13 ADR documentent nos décisions importantes avec les alternatives étudiées.
 
-### 19. Ce qui nous a ralentis, et nos réponses
+### 20. Ce qui nous a ralentis, et nos réponses
 
 **Mohamed Omari Bettahi**
 
 Nos principales difficultés étaient matérielles. Avec 16 gigaoctets de mémoire, sans GPU et d'autres projets en parallèle, certaines constructions Docker ont pris plusieurs heures ; nous avons séparé les dépendances en couches et désactivé la compression à l'export. Le LLM sur CPU mettait 85 secondes à lire son prompt système à froid : nous le gardons en mémoire, nous préchauffons le cache au démarrage et nous limitons la longueur des réponses. Windows Smart App Control bloquait aussi certains exécutables, ce qui nous a obligés à utiliser des versions Python pures ou à lancer des outils dans Docker. Enfin, le manque de données non anglaises a été compensé par l'augmentation et le modèle multilingue.
 
-### 20. Conclusion et perspectives
+### 21. Conclusion et perspectives
 
 **Aya Sihadi**
 
 En conclusion, AegisLLM protège un assistant LLM de bout en bout : deux gardes autour du modèle, un classifieur multilingue à 93,9 % de rappel sans faux blocage, aucune fuite pendant la campagne Red Team, une plateforme Docker complète, une surveillance en temps réel et une boucle humaine qui améliore le modèle. Pour la suite, nous voulons renforcer la détection en darija et en leet speak, utiliser un GPU pour un LLM plus rapide et plus grand, brancher la CI/CD sur GitHub et enrichir le Red Team Lab avec de nouvelles attaques.
 
-### 21. Merci et démonstration
+### 22. Merci et démonstration
 
 **Mohamed Omari Bettahi**
 
