@@ -16,6 +16,7 @@ import json
 import subprocess  # nosec B404 : commandes docker fixes
 import sys
 import time
+from typing import Any
 
 import httpx
 
@@ -34,6 +35,8 @@ def docker(*args: str) -> str:
         ["docker", *args],  # noqa: S607
         capture_output=True,
         text=True,
+        encoding="utf-8",  # Docker écrit en UTF-8 ; la console Windows lirait en cp1252
+        errors="replace",
         check=True,
         timeout=120,
     )
@@ -66,7 +69,8 @@ def check_health(project: str) -> bool:
 def check_ports(project: str) -> bool:
     published = set()
     for s in services(project):
-        for p in s.get("Publishers") or []:  # type: ignore[union-attr]
+        publishers: list[dict[str, Any]] = s.get("Publishers") or []  # type: ignore[assignment]
+        for p in publishers:
             if p.get("PublishedPort"):
                 published.add(int(p["PublishedPort"]))
     ok = published == {80, 443}
@@ -99,8 +103,14 @@ def check_restart(project: str, service: str = "ui") -> bool:
     container = docker("compose", "-p", project, "-f", "docker-compose.yml", "ps", "-q", service)
     cid = container.strip()
     before = docker("inspect", "-f", "{{.RestartCount}}", cid).strip()
-    docker("kill", cid)  # arrêt brutal, comme une panne
-    print(f"  {service} tué (redémarrages avant : {before}), attente…", flush=True)
+    # Panne simulée : le processus principal est tué de l'extérieur (SIGKILL). `docker kill`
+    # ou `docker stop` compteraient comme un arrêt manuel, que `restart: unless-stopped`
+    # respecte : Docker ne redémarre pas un conteneur arrêté par l'utilisateur.
+    pid = docker("inspect", "-f", "{{.State.Pid}}", cid).strip()
+    docker("run", "--rm", "--pid=host", "postgres:17-alpine", "kill", "-9", pid)
+    print(
+        f"  {service} : processus {pid} tué (redémarrages avant : {before}), attente…", flush=True
+    )
     for _ in range(60):
         time.sleep(5)
         state = docker("inspect", "-f", "{{.RestartCount}} {{.State.Status}}", cid).split()

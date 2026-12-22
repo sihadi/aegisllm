@@ -18,7 +18,8 @@
 ## Décision
 
 1. **Deux détecteurs de noms**, choisis automatiquement par `pii.name_detector("auto")` :
-   - spaCy (`fr_core_news_sm`, entités `PER`) quand il se charge : c'est le cas visé dans le conteneur ;
+   - spaCy (`fr_core_news_md`, modèle imposé par la section 5, entités `PER`) quand il se charge :
+     c'est le cas dans le conteneur de l'API (E8 : extra `serve` et modèle installé dans l'image) ;
    - sinon un **détecteur par règles** : civilité + nom (« Mme Alaoui », « M. Youssef El Amrani »),
      prénom connu + nom en majuscule (« Karim Bennani »), civilité arabe (« السيد أحمد العلوي »).
      La liste de 1 649 prénoms (`guards/data/first_names.txt`) vient de Faker (fr_FR, en_US, ar_AA,

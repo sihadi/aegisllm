@@ -89,7 +89,9 @@ services:
       interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 120s
+      # MLflow importe des centaines de modules au démarrage : environ 8 min mesurées sur le
+      # poste de développement chargé (journal E7). Les échecs pendant ce délai ne comptent pas.
+      start_period: 900s
     networks: [aegis]
 
   # LLM local. Télécharge le modèle au premier démarrage (~2 Go) : « healthy » seulement après.
@@ -99,6 +101,9 @@ services:
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     environment:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
+      # Modèle gardé en mémoire 24 h (défaut Ollama : 5 min). Recharger 2 Go depuis un disque
+      # lent dépasse le délai de 30 s de l'API : la première question après une pause échouait.
+      OLLAMA_KEEP_ALIVE: 24h
     volumes:
       - ollama_models:/root/.ollama
       - ./docker/ollama-entrypoint.sh:/entrypoint.sh:ro
@@ -140,7 +145,7 @@ services:
       interval: 15s
       timeout: 10s  # premier démarrage lent (migrations) sur une machine chargée
       retries: 20
-      start_period: 60s
+      start_period: 900s  # migrations du premier démarrage, lentes sur un disque chargé
     networks: [aegis]
 
   # ------------------------------------------------------------------ application
@@ -168,6 +173,14 @@ services:
       postgres: { condition: service_healthy }
       mlflow: { condition: service_healthy }
       ollama: { condition: service_healthy }
+    healthcheck:
+      # Même test que l'image ; délai de démarrage allongé : l'API télécharge le modèle de
+      # production depuis MLflow et préchauffe le LLM avant d'accepter des requêtes.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 900s
     networks: [aegis]
 
   # Tâches planifiées : purge (ENF-11), alertes, dérive, comportement. Même image que l'API.
@@ -182,12 +195,13 @@ services:
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
-      # Battement de cœur écrit toutes les 30 s par la boucle du worker.
-      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(date -r /tmp/aegis-worker-heartbeat +%s) )) -lt 120"]
+      # Battement écrit à chaque tour de boucle (30 s) et avant chaque tâche. Une seule tâche
+      # (rapport de dérive) peut durer plusieurs minutes sur un CPU chargé : seuil de 15 min.
+      test: ["CMD-SHELL", "test -f /tmp/aegis-worker-heartbeat && test $$(( $$(date +%s) - $$(date -r /tmp/aegis-worker-heartbeat +%s) )) -lt 900"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 30s
+      start_period: 300s
     networks: [aegis]
 
   ui:
@@ -201,6 +215,13 @@ services:
       GRAFANA_URL: https://${TLS_HOSTNAME:-localhost}/grafana/
     depends_on:
       api: { condition: service_healthy }
+    healthcheck:
+      # Test de l'image ; Streamlit met plusieurs minutes à démarrer sur un CPU chargé.
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 600s
     networks: [aegis]
 
   nginx:
@@ -261,7 +282,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      # Premier démarrage : plusieurs centaines de migrations SQLite (plus de 15 min sur un
+      # disque chargé) ; les démarrages suivants prennent quelques secondes.
+      start_period: 1200s
     networks: [aegis]
 
 volumes:

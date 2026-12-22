@@ -1,6 +1,6 @@
 # Raccourcis du projet AegisLLM (section 17.1). Sous Windows : `winget install GnuWin32.Make`
 # ou lancer directement les commandes ci-dessous.
-.PHONY: install up down ps logs seed test lint repro redteam report api ui captures
+.PHONY: install build up down ps logs seed test lint repro redteam report api ui captures
 
 # Pile de production : le fichier de développement (override) n'est pas chargé, si bien que
 # seul nginx publie des ports (80 et 443).
@@ -12,10 +12,19 @@ install:
 
 # --wait : rend la main quand tous les services sont « healthy » (premier lancement : le
 # téléchargement du modèle Ollama, ~2 Go, peut prendre plusieurs minutes).
-up:
-	GIT_COMMIT=$$(git rev-parse HEAD 2>/dev/null || echo inconnu) \
-	  $(COMPOSE) up -d --build --wait --wait-timeout 3600
+up: build
+	$(COMPOSE) up -d --no-build --wait --wait-timeout 3600
 	$(COMPOSE) ps
+
+# Images construites sans compression des couches : sur une machine chargée, compresser
+# l'image de l'API (~3 Go) dépassait le délai interne de Docker (« lease does not exist »).
+# Voir ADR 0009, décision 11.
+build:
+	for svc in api ui nginx mlflow; do \
+	  docker buildx build -f docker/$$svc.Dockerfile \
+	    --build-arg GIT_COMMIT=$$(git rev-parse HEAD 2>/dev/null || echo inconnu) \
+	    --output type=docker,name=aegisllm-$$svc:latest,compression=uncompressed . || exit 1; \
+	done
 
 down:
 	$(COMPOSE) down

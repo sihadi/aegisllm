@@ -23,6 +23,14 @@ RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
     cd /build && UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     uv sync --frozen --no-dev --extra serve --no-install-project
+# Modèle français de spaCy (section 5 : fr_core_news_md), version alignée sur spaCy 3.8,
+# vérifié par son empreinte SHA-256.
+ADD --checksum=sha256:8a70d090a54ef77525c3ffa6a6195b9d365f2cf369ae1cd84ede93f3d709079e \
+    https://github.com/explosion/spacy-models/releases/download/fr_core_news_md-3.8.0/fr_core_news_md-3.8.0-py3-none-any.whl \
+    /tmp/fr_core_news_md-3.8.0-py3-none-any.whl
+RUN --mount=type=bind,from=uv,source=/uv,target=/usr/local/bin/uv \
+    UV_PYTHON_DOWNLOADS=never uv pip install --python /opt/venv/bin/python --no-deps \
+    /tmp/fr_core_news_md-3.8.0-py3-none-any.whl && rm /tmp/fr_core_news_md-3.8.0-py3-none-any.whl
 WORKDIR /app
 COPY alembic.ini params.yaml dvc.lock ./
 COPY migrations/ migrations/

@@ -68,6 +68,13 @@ Contraintes : CPU seulement, 16 Go de RAM, aucun service payant, aucun secret da
    (`GRAFANA_ADMIN_PASSWORD`).
 10. **Images tierces figées par version** (prom/prometheus v3.7.3, grafana 12.3.0, ollama
     0.40.25, nginx-unprivileged 1.29) ; MinIO et Langfuse par digest (ADR 0002 et 0006).
+11. **Images construites sans compression des couches** (`make build` :
+    `docker buildx build --output type=docker,compression=uncompressed`), puis
+    `docker compose up --no-build`. Sur le poste de développement (2 cœurs, disque saturé par un
+    autre projet), compresser l'image de l'API dépassait une heure : Docker abandonnait à la fin
+    avec « lease does not exist », deux fois. Sans compression, le même export prend 8 min 30 s.
+    L'image occupe un peu plus de place sur le disque local ; cela ne change rien pour un
+    registre, qui recompresse à l'envoi.
 
 ## Conséquences
 
@@ -77,8 +84,7 @@ Contraintes : CPU seulement, 16 Go de RAM, aucun service payant, aucun secret da
   fois. Pour un vrai domaine, il suffit de déposer un certificat dans le volume `certs`.
 - La CSP doit autoriser `'unsafe-inline'` et `'unsafe-eval'` pour les scripts : Streamlit en a
   besoin. Elle interdit en revanche tout domaine extérieur et tout affichage dans un cadre.
-- `/metrics` de l'API n'existe pas encore : la cible Prometheus de l'API est « down » jusqu'à
-  E9 (le service Prometheus, lui, est « healthy »).
 - Sur une machine de développement où Ollama est déjà installé, le conteneur Ollama télécharge
-  le modèle une seconde fois. Le travail hors Docker (API lancée avec `make api`) reste possible
+  le modèle une seconde fois, sauf si l'on copie les fichiers du modèle dans le volume
+  `ollama_models` (fait sur le poste de développement : 1,9 Go copiés en 4 min). Le travail hors Docker (API lancée avec `make api`) reste possible
   avec l'Ollama local.

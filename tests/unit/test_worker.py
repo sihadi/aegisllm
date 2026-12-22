@@ -26,6 +26,18 @@ def test_scheduler_runs_due_jobs_and_survives_errors() -> None:
     assert sched.run_due() == ["purge"] and calls == ["purge", "purge"]
 
 
+@pytest.mark.req("ENF-06")
+def test_heartbeat_before_each_job() -> None:
+    events: list[str] = []
+    sched = Scheduler(
+        [Job("a", 10.0, lambda: events.append("a")), Job("b", 10.0, lambda: events.append("b"))],
+        clock=lambda: 0.0,
+        beat=lambda: events.append("beat"),
+    )
+    sched.run_due()
+    assert events == ["beat", "a", "beat", "b"]
+
+
 @pytest.mark.req("ENF-15")
 def test_bootstrap_creates_frozen_set_only_once() -> None:
     from aegis.models.bootstrap import steps

@@ -49,6 +49,9 @@ class Scheduler:
     jobs: list[Job]
     clock: Callable[[], float] = time.monotonic
     stopped: bool = field(default=False)
+    # Appelé avant chaque tâche : le battement de cœur reste frais même quand la première
+    # tournée enchaîne toutes les tâches (dérive comprise, longue sur un CPU chargé).
+    beat: Callable[[], None] = lambda: None
 
     def run_due(self) -> list[str]:
         """Lance les tâches arrivées à échéance ; une erreur n'arrête pas les autres."""
@@ -58,6 +61,7 @@ class Scheduler:
             if now < job.next_at:
                 continue
             job.next_at = now + job.every_s
+            self.beat()
             try:
                 result = job.action()
                 log.info("tâche terminée", job=job.name, result=result)
@@ -111,6 +115,11 @@ def behavior_job() -> str:
     return f"{flagged} utilisateur(s) signalé(s)"
 
 
+def heartbeat() -> None:
+    """Battement lu par le health check Docker (docker-compose.yml, service worker)."""
+    HEARTBEAT.write_text(str(time.time()), encoding="utf-8")
+
+
 def main() -> None:
     configure_logging()
     start_http_server(WORKER_METRICS_PORT)
@@ -120,7 +129,8 @@ def main() -> None:
             Job("comportement", 15 * 60.0, behavior_job),
             Job("derive", 6 * 3600.0, drift_job),
             Job("purge_decisions", DAY_S, purge_job),
-        ]
+        ],
+        beat=heartbeat,
     )
 
     def stop(_sig: int, _frame: FrameType | None) -> None:
@@ -130,8 +140,8 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop)
     log.info("worker démarré", jobs=[j.name for j in scheduler.jobs])
     while not scheduler.stopped:
+        heartbeat()
         scheduler.run_due()
-        HEARTBEAT.write_text(str(time.time()), encoding="utf-8")
         time.sleep(TICK_S)
     log.info("worker arrêté")
 

@@ -2,7 +2,7 @@
 
 - Expressions régulières : email, téléphone (formats marocains et français), IBAN (clé de
   contrôle vérifiée), numéro de CIN marocaine, adresse postale.
-- Noms de personnes : spaCy (modèle `fr_core_news_sm`) quand il est installé et autorisé ;
+- Noms de personnes : spaCy (modèle `fr_core_news_md`) quand il est installé et autorisé ;
   sinon un détecteur par règles (civilité + nom, ou prénom connu + nom en majuscule). Voir ADR 0004.
 - Liste blanche : les informations publiques déclarées dans la politique ne sont pas masquées.
 
@@ -170,7 +170,7 @@ def spacy_detector() -> NameDetector | None:
     try:
         import spacy
 
-        nlp = spacy.load("fr_core_news_sm", disable=["parser", "lemmatizer"])
+        nlp = spacy.load("fr_core_news_md", disable=["parser", "lemmatizer"])
     except Exception as exc:  # absent, modèle non téléchargé, ou DLL bloquée par Windows
         log.info("spaCy indisponible (%s) : détection des noms par règles", type(exc).__name__)
         return None
