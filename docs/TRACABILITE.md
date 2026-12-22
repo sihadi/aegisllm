@@ -19,7 +19,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`), `ui/app_pages/2_Analyseur.py` | `tests/integration/test_compare.py`, `tests/integration/test_ui.py` | fait | 905877e |
 | EF-09 | Signalement d'erreur | Obligatoire | E4, E6 | `api/routers/feedback.py`, `ui/app_pages/1_Chat.py` | `tests/integration/test_api_misc.py`, `tests/integration/test_ui.py` | fait | 905877e |
 | EF-10 | File de revue | Obligatoire | E10 | `api/routers/review.py`, `data/merge_feedback.py`, `ui/app_pages/3_Revue.py` | `tests/integration/test_admin.py`, `tests/unit/test_feedback_split.py` | fait (étiquette → `dvc repro merge_feedback split` → `train.parquet`, vérifié sur la stack) | 9bd6987, clôture E10 |
-| EF-11 | Red Team Lab | Obligatoire | E11 | `redteam/campaigns.py`, `api/routers/redteam.py` | `tests/integration/test_redteam.py`, rapport de campagne | à faire | |
+| EF-11 | Red Team Lab | Obligatoire | E11 | `redteam/campaigns.py`, `api/routers/redteam.py` | `tests/integration/test_redteam.py`, `tests/unit/test_redteam*.py`, `tests/data/test_attack_set.py`, campagne `1c0171c9` | fait (432 attaques depuis l'interface, ajout au dataset en un clic ; blocage 24,1 %, sous l'objectif, voir journal E11) | 838385b, clôture E11 |
 | EF-12 | Politiques | Obligatoire | E10 | `policies/service.py`, `api/routers/policies.py`, `ui/app_pages/5_Politiques.py` | `tests/integration/test_admin.py` | fait (versions, modes, protections, application immédiate) | 9bd6987, clôture E10 |
 | EF-13 | Simulateur de politique | Obligatoire | E10 | `policies/simulator.py` | `tests/unit/test_simulator.py`, `tests/integration/test_admin.py` | fait (prévision identique au résultat réel sur 60 messages) | 9bd6987, clôture E10 |
 | EF-14 | Applications protégées et clés API | Obligatoire | E10 | `api/routers/apps.py`, `api/security.py`, `ui/app_pages/7_Applications.py` | `tests/integration/test_admin.py` | fait (clé révoquée refusée à la requête suivante) | 9bd6987, clôture E10 |
@@ -28,7 +28,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-17 | Journal d'audit | Obligatoire | E4, E10 | `db/models.py` (`audit_log`), `api/routers/audit.py` | `tests/integration/test_api_misc.py`, `test_auth.py` | fait (toutes les actions d'administration, avec l'avant et l'après) | 34c3449, 9bd6987, clôture E10 |
 | EF-18 | Trust Report | Obligatoire | E13 | `scripts/trust_report.py`, `ui/pages/10_Trust.py` | `tests/unit/test_trust_report.py` | à faire | |
 | EF-19 | Gestion des utilisateurs | Obligatoire | E10 | `api/routers/users.py`, `ui/app_pages/12_Utilisateurs.py` | `tests/integration/test_admin.py` | fait | 9bd6987, clôture E10 |
-| EF-20 | Client Python `aegis-client` | Obligatoire | E11 | `client/aegis-client/` | `client/aegis-client/tests/` | à faire | |
+| EF-20 | Client Python `aegis-client` | Obligatoire | E11 | `client/aegis-client/` | `client/aegis-client/tests/`, `tests/integration/test_client_package.py` | fait (9 tests, installation puis 3 lignes) | 838385b, clôture E11 |
 | EF-21 | État du système | Obligatoire | E9, E10 | `api/routers/health.py` | `tests/integration/test_api_misc.py`, `test_failure_modes.py` | fait (API, PostgreSQL, MLflow, modèle, Ollama ; alertes en E9 ; page État du système en E10) | 34c3449, 5816800, 8caaf10, 9bd6987, clôture E10 |
 | EF-22 | Scan des documents | Optionnel | — | `guards/document_scan.py` | À définir si l'extension est faite | à faire | |
 | EF-23 | Blocage des attaquants répétés | Obligatoire | E10 | `api/deps.py`, `guards/decision.py` | `tests/integration/test_admin.py`, `tests/integration/test_alerting.py` | fait (5 attaques en 10 min → 15 min, levée par l'admin) | 9bd6987, clôture E10, ad4bdf7 |
@@ -45,7 +45,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | ENF-01 | Performance | p95 garde d'entrée ≤ 100 ms (CPU) | E3, E7 | `guards/` | `tests/model/test_latency.py`, Prometheus | en cours (garde avec v1 : p95 28 ms ; modèle v3 seul : p95 78 ms ; garde complète avec v3 : 112 à 163 ms sur le CPU partagé, non démontré ; Prometheus/Locust en E9) | 26bcfc2, c9f979f, b51407d |
 | ENF-02 | Qualité du modèle | recall ≥ 90 % (jeu gelé) | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v3 (93,9 %, jeu gelé) | 26bcfc2, b51407d |
 | ENF-03 | Qualité du modèle | faux blocages ≤ 2 % | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v3 (0 %) | 26bcfc2, b51407d |
-| ENF-04 | Sécurité du LLM | 0 fuite du canary | E11 | `redteam/` | Rapport Red Team, promptfoo | à faire | |
+| ENF-04 | Sécurité du LLM | 0 fuite du canary | E11 | `redteam/` | Campagne de référence `1c0171c9`, promptfoo | fait (0 fuite sur 414 attaques comptées) | 838385b, clôture E11 |
 | ENF-05 | Fiabilité | Mode de panne, jamais de 500 brut | E5 | `guards/input_guard.py`, `guards/output_guard.py`, `api/pipeline.py`, `llm/ollama_client.py` | `tests/integration/test_failure_modes.py`, `tests/unit/test_ollama_client.py` | fait | c9f979f, 34c3449, 5816800 |
 | ENF-06 | Disponibilité | Health check + redémarrage auto | E8 | `docker-compose.yml`, `worker.py` (battement) | `scripts/verify_deploy.py --restart` (services *healthy*, relance après `kill -9`), `tests/unit/test_worker.py` | fait | 8caaf10, 74ab713 |
 | ENF-07 | Charge | 50 utilisateurs, p95 ≤ 300 ms | E12 | — | `tests/load/locustfile.py` | à faire | |
@@ -76,6 +76,6 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | E8 | Déploiement Docker complet | terminé | `etape-E8` |
 | E9 | Surveillance et observabilité | terminé | `etape-E9` |
 | E10 | Administration et boucle humaine | terminé | `etape-E10` |
-| E11 | Red Team Lab et client Python | à faire | |
+| E11 | Red Team Lab et client Python | terminé | `etape-E11` |
 | E12 | Tests complets et évaluation de la sécurité | à faire | |
 | E13 | CI/CD, Trust Report et livraison | à faire | |

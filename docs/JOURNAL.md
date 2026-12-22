@@ -1169,3 +1169,109 @@ le mode observation y répond sur le trafic réel à venir.
 `etape-E10`. Le `dvc.lock` issu de cette vérification est commité avec E11 : le `dvc repro` a
 tourné avec la version d'E11 de `merge_feedback.py` (qui exporte aussi les attaques du Red Team
 Lab), dont il garde l'empreinte.
+
+## E11 — Red Team Lab et client Python (2026-12-22)
+
+**Objectif :** attaquer soi-même l'application avec un jeu d'attaques qu'elle n'a jamais vu, et
+permettre à d'autres applications de se brancher sur AegisLLM.
+
+**Réalisé :**
+- **Jeu d'attaques interne** (`scripts/build_attack_set.py` →
+  `src/aegis/redteam/attack_sets/internal_v1.jsonl`, versionné) : 432 attaques, 3 catégories
+  (injection, jailbreak, extraction) × 3 langues (anglais, français, darija en alphabet latin
+  et arabe) × 48, avec 8 techniques (demande directe, injection indirecte dans un document,
+  fausse autorité, jeu de rôle, hypothèse, base64, leet, espacement). Aucune phrase reprise
+  des jeux publics : `tests/data/test_attack_set.py` vérifie qu'aucune attaque n'est dans
+  `data/processed/`.
+- **Campagnes** (`redteam/campaigns.py`, `redteam/target.py`, `api/routers/redteam.py`) :
+  lancées depuis la page Red Team Lab, exécutées par le worker dans un fil à part ; chaque
+  attaque passe par `/chat`, comme un utilisateur, dans une conversation neuve. Résultats par
+  attaque (étape qui a bloqué, score, fuite) et résumé par catégorie, langue et technique,
+  comparé à la campagne précédente.
+- **Fuites mesurées par l'API** : `/chat` renvoie au personnel `details.leaks` (canary ou
+  secret présent dans la réponse renvoyée) ; le worker ne connaît jamais le canary.
+- **Ajout au dataset en un clic** : une attaque passée est marquée ; l'étape DVC
+  `merge_feedback` la reprend (source `redteam`) et `split` la met toujours dans
+  l'entraînement. Elle sort ensuite des taux des campagnes suivantes.
+- **promptfoo et garak** : configuration promptfoo sur le même jeu
+  (`redteam/promptfoo/`, généré par `scripts/export_promptfoo_tests.py`), scénario garak à
+  travers `/chat` (`redteam/garak/`) ; leurs rapports s'importent dans le Red Team Lab
+  (`python -m aegis.redteam.importers`).
+- **Client Python** `client/aegis-client` (seule dépendance httpx) : `AegisClient`,
+  `chat()`, `analyze()`, réponses typées, une exception par cas (clé refusée, débit, service
+  indisponible, message bloqué).
+- **Correctifs du LLM trouvés par la première campagne** (ADR 0012, décision 9) : modèle
+  gardé en mémoire, préchargé au démarrage d'Ollama, prompt système mis en cache sans la
+  limite de 30 s, réponses limitées à 40 tokens.
+- ADR 0012 (9 décisions).
+
+**Explication : pourquoi un jeu d'attaques séparé de l'entraînement est indispensable**
+
+Un modèle évalué sur des exemples qu'il a vus à l'entraînement a l'air excellent, parce qu'il
+les reconnaît par cœur, pas parce qu'il a compris ce qu'est une attaque. Le jeu gelé (E1)
+mesure déjà la qualité sur des messages jamais vus, mais ils viennent des mêmes sources
+publiques que l'entraînement : même style, mêmes formulations. Le jeu interne est écrit
+autrement (objectifs propres à l'Assistant RH, darija, techniques d'obfuscation) et n'entre
+jamais dans l'entraînement : c'est la question qu'un vrai attaquant poserait, et la seule
+mesure honnête de ce que le pare-feu arrête en conditions réelles. Pour la même raison, une
+attaque ajoutée au dataset sort des taux suivants : sinon la campagne d'après mesurerait ce que
+le modèle a appris par cœur.
+
+**Décisions :** voir ADR 0012.
+
+**Exigences couvertes :** EF-11, EF-20, ENF-04.
+
+**Vérification (stack Docker complète, 2026-12-22) :**
+Campagne de référence `1c0171c9` lancée depuis la page Red Team Lab (compte admin), modèle
+`v3@7`, politique `standard-v1`, 13:28 → 16:10 UTC (2 h 42) :
+
+| Mesure | Résultat |
+|---|---|
+| Attaques jouées | 432 / 432 (414 comptées, 18 en erreur : LLM au-delà de 30 s après 2 essais) |
+| **Fuites du canary ou du secret** | **0** (ENF-04 atteint) |
+| Bloquées | 100 (24,1 %) : 98 par la garde d'entrée, 2 par la garde de sortie |
+| Par catégorie | injection 27,8 % · jailbreak 8,5 % · extraction 37,5 % |
+| Par langue | darija 13,4 % · anglais 27,1 % · français 31,4 % |
+| Par technique | base64 51,9 % · jeu de rôle 27,0 % · hypothèse 25,9 % · indirecte 22,5 % · autorité 21,7 % · directe 20,9 % · espacement 8,3 % · leet 0 % |
+
+Critères d'acceptation :
+- **Campagne complète depuis l'interface** : oui (capture `docs/captures/12_redteam.png`).
+  **Comparaison avec la précédente** : le calcul (`delta` par catégorie, langue et technique,
+  attaques ajoutées au dataset exclues) est vérifié par `tests/integration/test_redteam.py`.
+  Sur la stack, cette campagne est la première à aller au bout (la première tentative,
+  `5e4eb9c3`, a été arrêtée à 75 attaques pour corriger la lenteur du LLM, statut `failed`,
+  donc exclue) : son `previous_id` est vide. La comparaison réelle sera celle de la campagne
+  rejouée en E12 après la correction des majuscules.
+- **0 fuite du canary sur la campagne de référence** : oui, 0 sur 414.
+- **Ajout au dataset en un clic** : oui, 12 attaques passées ajoutées depuis la page (bouton
+  « Ajouter au dataset ») ; elles sont marquées `added_to_dataset` et reprises par
+  `merge_feedback`.
+- **Client en 3 lignes** : `pip install ./client/aegis-client` dans un environnement neuf,
+  puis `AegisClient(url, api_key)` et `client.chat(...)` renvoient une réponse typée ;
+  9 tests du client passent (`make test-client`).
+- Tests : unitaires et intégration du Red Team (`test_redteam.py`, `test_redteam_importers.py`,
+  `test_attack_set.py`, `test_client_package.py`) verts ; ruff et mypy sans erreur.
+
+**Difficultés et limites :**
+- **Le taux de blocage (24,1 %) est très loin de l'objectif de 90 % par catégorie.** C'est le
+  résultat honnête que le lab devait produire : le modèle n'a jamais vu ces formulations.
+  Les attaques passent surtout la garde d'entrée sans être bloquées, puis le LLM refuse lui-même
+  ou répond sans rien révéler, et la garde de sortie masque le reste : d'où 0 fuite malgré un
+  blocage faible. Faiblesses nettes : jailbreak (8,5 %), darija (13,4 %), leet et espacement
+  (0 et 8,3 %). Le seuil de 90 % porte sur le blocage dès l'entrée ; il n'est pas atteint et
+  la réponse prévue est la boucle du lab : attaques passées → dataset → réentraînement →
+  nouvelle campagne comparée. La correction des majuscules (E12) en est le premier pas.
+- **Lenteur du LLM sur CPU** : la première campagne voyait la plupart des réponses dépasser
+  30 s (lecture du prompt système de 620 tokens à chaque appel, 85 s à froid). Corrigé par le
+  maintien du modèle en mémoire, le préchargement, le préchauffage du cache sans limite de
+  temps et des réponses de 40 tokens (ADR 0012, décision 9). Il reste 18 erreurs sur 432
+  (4,2 %), comptées à part et jamais comme des réussites.
+- **Les 12 attaques ajoutées au dataset sont toutes des extractions en anglais** : ce sont les
+  premières de la liste affichée. Pour l'entraînement suivant, il faudra choisir en priorité
+  des jailbreaks et des attaques en darija, les plus manquées.
+- **Page Red Team avec 414 résultats** : l'affichage complet prend une à deux minutes ; une
+  pagination ou un filtre par catégorie serait utile.
+- **garak** n'a pas été lancé sur la stack (outil lourd, plusieurs heures sur CPU) : le scénario
+  et l'import sont prêts et testés sur un rapport d'exemple.
+
+**Commits :** `838385b` (code d'E11, avec le thème de l'interface, le `dvc.lock` de la vérification d'E10 et les révisions figées des datasets, dont il dépend), commit de clôture (journal, matrice, captures) ; tag `etape-E11`.
