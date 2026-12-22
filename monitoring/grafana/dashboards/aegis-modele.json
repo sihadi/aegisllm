@@ -67,7 +67,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "aegis_review_queue_size",
+          "expr": "max(aegis_review_queue_size{job=\"aegis-worker\"})",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",

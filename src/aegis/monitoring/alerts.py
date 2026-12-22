@@ -1,6 +1,8 @@
 """Règles d'alerte de la section 15.3, évaluées chaque minute par le worker.
 
-- Pic d'attaques : calculé sur la table `decisions` (comparaison à 7 jours).
+- Pic d'attaques : calculé sur la table `decisions` (comparaison à 7 jours) ; les requêtes
+  refusées parce que le compte est déjà bloqué (EF-23, compteur Prometheus) comptent comme des
+  attaques bloquées, sinon une rafale arrêtée par le blocage des comptes ne se verrait plus.
 - Latence, LLM, mode dégradé : lus dans Prometheus, seul à voir les métriques de l'API.
 - Dérive et comportement anormal : créées par leurs propres tâches (drift.py, behavior.py).
 
@@ -38,6 +40,7 @@ P95_QUERY = (
 )
 LLM_ERRORS_QUERY = "sum(increase(aegis_llm_errors_total[2m]))"
 DEGRADED_QUERY = "sum(increase(aegis_degraded_total[5m]))"
+REFUSED_QUERY = "sum(increase(aegis_blocked_user_requests_total[15m]))"
 
 
 def prometheus_query(settings: Settings) -> Query:
@@ -69,8 +72,13 @@ def _block_rate(
     return int(n), float(b or 0) / n if n else 0.0
 
 
-def check_attack_spike(session: Session, now: datetime) -> models.Alert | None:
+def check_attack_spike(
+    session: Session, now: datetime, refused: float = 0.0
+) -> models.Alert | None:
+    """`refused` : requêtes des comptes bloqués pendant la fenêtre (attaques arrêtées en amont)."""
     n, rate = _block_rate(session, now - SPIKE_WINDOW)
+    if refused > 0:
+        n, rate = n + int(refused), (rate * n + refused) / (n + refused)
     _, usual = _block_rate(session, now - timedelta(days=7), now - SPIKE_WINDOW)
     if n < SPIKE_MIN_REQUESTS or rate <= SPIKE_FACTOR * max(usual, SPIKE_BASELINE_FLOOR):
         return None
@@ -158,8 +166,9 @@ def run_checks(session: Session, settings: Settings, last_run: datetime) -> list
         "minio": http_ok(f"{settings.minio_url}/minio/health/live"),
     }
     update_gauges(session, now, services)
-    created = check_service(session, services["ollama"], prometheus_query(settings))
-    if spike := check_attack_spike(session, now):
+    query = prometheus_query(settings)
+    created = check_service(session, services["ollama"], query)
+    if spike := check_attack_spike(session, now, query(REFUSED_QUERY) or 0.0):
         created.append(spike)
     session.commit()
     notify(session, settings.alert_webhook_url, last_run)

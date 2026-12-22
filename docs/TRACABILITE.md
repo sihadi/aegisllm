@@ -24,15 +24,15 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-13 | Simulateur de politique | Obligatoire | E10 | `policies/simulator.py` | `tests/unit/test_simulator.py` | à faire | |
 | EF-14 | Applications protégées et clés API | Obligatoire | E10 | `api/routers/apps.py`, `api/security.py` | `tests/integration/test_api_keys.py` | à faire | |
 | EF-15 | Gestion des modèles | Obligatoire | E2, E7 | `models/registry.py`, `api/routers/models.py` | `tests/integration/test_registry.py` | fait (registre, CLI, routes `/models`, page Modèles ; `tests/integration/test_models_api.py`) | 26bcfc2, b51407d |
-| EF-16 | Surveillance | Obligatoire | E6, E9 | `api/routers/monitoring.py` (`/stats`, `/alerts`), `ui/app_pages/6_Surveillance.py`, `monitoring/` | `tests/integration/test_monitoring.py`, `tests/integration/test_ui.py` | en cours (page et routes faites ; Prometheus, Grafana, alertes en E9) | 905877e |
+| EF-16 | Surveillance | Obligatoire | E6, E9 | `api/routers/monitoring.py` (`/stats`, `/alerts`), `ui/app_pages/6_Surveillance.py`, `monitoring/` | `tests/integration/test_monitoring.py`, `tests/integration/test_alerting.py`, `tests/integration/test_ui.py` | fait (Prometheus, 3 tableaux Grafana, alertes 15.3, dérive Evidently, vérifiés sur la stack) | 905877e, 8caaf10, clôture E9 |
 | EF-17 | Journal d'audit | Obligatoire | E4, E10 | `db/models.py` (`audit_log`), `api/routers/audit.py` | `tests/integration/test_api_misc.py`, `test_auth.py` | en cours (journal, filtres, CSV faits ; actions admin en E10) | 34c3449 |
 | EF-18 | Trust Report | Obligatoire | E13 | `scripts/trust_report.py`, `ui/pages/10_Trust.py` | `tests/unit/test_trust_report.py` | à faire | |
 | EF-19 | Gestion des utilisateurs | Obligatoire | E10 | `api/routers/users.py` | `tests/integration/test_users.py` | à faire | |
 | EF-20 | Client Python `aegis-client` | Obligatoire | E11 | `client/aegis-client/` | `client/aegis-client/tests/` | à faire | |
-| EF-21 | État du système | Obligatoire | E9, E10 | `api/routers/health.py` | `tests/integration/test_api_misc.py`, `test_failure_modes.py` | en cours (API, PostgreSQL, MLflow, modèle, Ollama ; page en E9/E10) | 34c3449, 5816800 |
+| EF-21 | État du système | Obligatoire | E9, E10 | `api/routers/health.py` | `tests/integration/test_api_misc.py`, `test_failure_modes.py` | en cours (API, PostgreSQL, MLflow, modèle, Ollama ; alertes « LLM indisponible » vérifiées en E9 ; page État du système en E10) | 34c3449, 5816800, 8caaf10 |
 | EF-22 | Scan des documents | Optionnel | — | `guards/document_scan.py` | À définir si l'extension est faite | à faire | |
 | EF-23 | Blocage des attaquants répétés | Obligatoire | E10 | `api/deps.py`, `guards/decision.py` | `tests/integration/test_repeat_attackers.py` | à faire | |
-| EF-24 | Comportements anormaux (Isolation Forest) | Obligatoire | E9 | `models/train_behavior.py`, `monitoring/behavior.py`, `api/routers/users.py` | `tests/model/test_behavior.py`, `tests/unit/test_behavior_features.py`, MLflow | à faire | |
+| EF-24 | Comportements anormaux (Isolation Forest) | Obligatoire | E9 | `models/train_behavior.py`, `monitoring/behavior.py`, `api/routers/monitoring.py` (`/users/risk`) | `tests/unit/test_behavior.py`, MLflow (`aegis-behavior-model`) | fait (80 % des attaquants simulés signalés, 1 % des employés, 3 raisons) | 8caaf10, clôture E9 |
 
 > EF-22 est marquée « Obligatoire » dans le tableau de la section 3 mais « extension optionnelle » en
 > section 2.4 et « Optionnel » en section 20. Règle 1.1-7 : on retient l'option la plus simple
@@ -57,7 +57,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | ENF-13 | Reproductibilité | `dvc repro`, graines, dépendances épinglées | E0, E1, E2, E13 | `dvc.yaml`, `params.yaml`, `uv.lock` | `dvc repro` en CI | en cours | 3e1c21a, ee4b65b, 26bcfc2 |
 | ENF-14 | Qualité du code | Ruff, mypy, couverture ≥ 70 % | E0, E12 | `pyproject.toml`, pre-commit | Rapport de couverture, Ruff, mypy | en cours (couverture 84 %) | 34c3449 |
 | ENF-15 | Portabilité | `docker compose up`, 16 Go, sans GPU | E8 | `docker-compose.yml`, `Makefile`, `docker/` | Procédure E8 sur machine propre (journal E8), CPU seul | fait | 8caaf10, 74ab713 |
-| ENF-16 | Observabilité | Logs JSON, Prometheus, Langfuse | E4, E9 | `monitoring/logging.py`, `metrics.py`, `tracing.py` | `tests/unit/test_logging.py`, `test_tracing.py`, `tests/integration/test_chat.py` | en cours (logs JSON, request_id, traces Langfuse, compteurs Prometheus ; /metrics et Grafana en E9) | 34c3449, 5816800 |
+| ENF-16 | Observabilité | Logs JSON, Prometheus, Langfuse | E4, E9 | `monitoring/logging.py`, `metrics.py`, `tracing.py` | `tests/unit/test_logging.py`, `test_tracing.py`, `tests/integration/test_chat.py` | fait (logs JSON, request_id, traces Langfuse reliées aux décisions, /metrics, Grafana) | 34c3449, 5816800, 8caaf10 |
 | ENF-17 | Langues | FR, EN, darija ; recall par langue | E1, E7 | `data/augment.py`, `models/evaluate.py` | Recall par langue dans MLflow | fait (v3 : en 94,6 %, fr 91,4 %, darija 87,5 %) | 3e1c21a, b51407d |
 | ENF-18 | Documentation | README, Swagger, journal, ADR, matrice | E0, E13 | `README.md`, `docs/` | Revue finale | en cours | |
 
@@ -74,7 +74,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | E6 | Premières interfaces Streamlit | terminé | `etape-E6` |
 | E7 | Augmentation des données et modèles avancés | terminé | `etape-E7` |
 | E8 | Déploiement Docker complet | terminé | `etape-E8` |
-| E9 | Surveillance et observabilité | à faire | |
+| E9 | Surveillance et observabilité | terminé | `etape-E9` |
 | E10 | Administration et boucle humaine | à faire | |
 | E11 | Red Team Lab et client Python | à faire | |
 | E12 | Tests complets et évaluation de la sécurité | à faire | |

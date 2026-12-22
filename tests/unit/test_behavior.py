@@ -86,3 +86,37 @@ def test_three_reasons_in_plain_words(model: BehaviorModel) -> None:
     assert any("nombre de messages 8 fois plus élevé que la normale" in r for r in reasons)
     [score] = model.scores([row])
     assert 0.0 <= score <= 1.0
+
+
+@pytest.mark.req("EF-24")
+def test_live_schedule_keeps_each_profile_pace(pool: sim.Pool) -> None:
+    """Le trafic live suit le rythme de l'historique : sinon chaque employé ressemble à un robot
+    et l'Isolation Forest le signale (défaut trouvé en vérifiant E9 sur la stack)."""
+    import importlib.util
+    from itertools import pairwise
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "simulate_traffic.py"
+    spec = importlib.util.spec_from_file_location("simulate_traffic", path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    employees = [f"{sim.NORMAL_PREFIX}{i:03d}" for i in range(40)]
+    attackers = [f"{sim.ATTACKER_PREFIX}{i:03d}" for i in range(4)]
+    mix = mod.SCENARIOS["normal"].employee_mix
+    plan = mod.schedule(pool, np.random.default_rng(1), 30, employees, attackers, mix)
+    assert plan == sorted(plan, key=lambda e: e[0])
+    assert all(0 <= at < 30 * 60 for at, _, _ in plan)
+
+    def median_gap(names: list[str]) -> float:
+        gaps = []
+        for name in names:
+            times = [at for at, who, _ in plan if who == name]
+            gaps += [b - a for a, b in pairwise(times)]
+        return float(np.median(gaps))
+
+    assert median_gap(employees) > 60  # un employé écrit toutes les quelques minutes
+    assert median_gap(attackers) < median_gap(employees)
+    sent_by_employees = [i.kind for _, who, i in plan if who in employees]
+    assert sent_by_employees.count("attaque") / len(sent_by_employees) < 0.1

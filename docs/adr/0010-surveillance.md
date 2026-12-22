@@ -1,6 +1,6 @@
 # ADR 0010 — Surveillance, dérive et comportement (E9)
 
-- **Statut** : accepté (vérification sur la stack complète en cours)
+- **Statut** : accepté (vérifié sur la stack complète le 2026-12-22)
 - **Date** : 2026-12-21
 - **Exigences** : EF-16, EF-21, EF-24, ENF-16
 
@@ -43,9 +43,22 @@
     de migration, et les politiques existantes prennent les valeurs par défaut.
 11. **Trafic simulé en direct par `/analyze`**, sans le LLM, trop lent sur CPU pour ce volume. Les
     comptes `sim-…` ont un mot de passe aléatoire et sont désactivés après chaque exécution.
+12. **Le trafic en direct suit le rythme de l'historique** (ajouté pendant la vérification) : chaque
+    compte rejoue des sessions de son profil (un employé écrit toutes les 2 à 6 min, un attaquant
+    automatisé toutes les 10 à 45 s). La première version envoyait 1,5 message/s répartis sur
+    20 employés, soit un message toutes les 14 s chacun, et leur attribuait des attaques :
+    l'Isolation Forest signalait 16 employés sur 20, à juste titre. Un test vérifie ce rythme.
+13. **Les requêtes des comptes bloqués comptent comme des attaques bloquées** dans la règle du pic
+    (compteur `aegis_blocked_user_requests_total`, lu dans Prometheus sur 15 min). Sans cela, le
+    blocage des attaquants répétés (EF-23) cachait la rafale : après 5 attaques, les suivantes
+    reçoivent un 403 et n'entrent plus dans la table `decisions`.
 
 ## Conséquences
 
+- La règle du pic repère une rafale qui domine le trafic, pas un petit groupe d'attaquants noyé
+  parmi des employés : 16 attaquants parmi 150 employés montent le taux de blocage de 4 % à 13 %,
+  sous le triple de la moyenne. Ce cas est couvert par le blocage des comptes (EF-23) et par
+  l'Isolation Forest, qui signale chaque attaquant.
 - Le modèle de comportement est entraîné et évalué sur du trafic **simulé** : ses bons résultats
   montrent que la chaîne fonctionne, pas qu'il atteindrait ces chiffres sur de vrais utilisateurs.
 

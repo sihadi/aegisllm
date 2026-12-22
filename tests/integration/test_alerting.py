@@ -55,6 +55,19 @@ def test_attack_spike(session_factory: sessionmaker[Session]) -> None:
 
 
 @pytest.mark.req("EF-16")
+@pytest.mark.req("EF-23")
+def test_requests_of_blocked_accounts_count_as_blocked_attacks(
+    session_factory: sessionmaker[Session],
+) -> None:
+    """Une rafale arrêtée par le blocage des comptes (403) reste un pic d'attaques."""
+    with session_factory() as s:
+        add(s, 100, 5, minutes_ago=600)  # moyenne : 5 %
+        add(s, 30, 3, minutes_ago=5)  # 10 % sur les décisions seules
+        assert alerts.check_attack_spike(s, NOW) is None
+        assert alerts.check_attack_spike(s, NOW, refused=40) is not None  # 43 / 70 = 61 %
+
+
+@pytest.mark.req("EF-16")
 def test_no_spike_on_a_handful_of_messages(session_factory: sessionmaker[Session]) -> None:
     with session_factory() as s:
         add(s, 4, 4, minutes_ago=2)

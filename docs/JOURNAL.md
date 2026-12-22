@@ -968,3 +968,113 @@ envoie la trace à Langfuse, et renvoie la réponse, qui repasse par Nginx.
 **Commits :** `8caaf10` (stack, avec le code d'E9), `74ab713` (corrections), commit de clôture
 (corrections trouvées sur machine propre, journal, matrice) ; tag `etape-E8`. Le code d'E10
 (`9bd6987`), écrit pendant les constructions d'images, a été commité avant cette clôture.
+
+## E9 — Surveillance et observabilité (2026-12-22)
+
+**Objectif :** voir en temps réel ce que fait l'application et être prévenu des problèmes.
+
+**Réalisé :**
+- Métriques de la section 15.1 (`src/aegis/monitoring/metrics.py`) exposées par l'API et le
+  worker sur `/metrics`, collectées par Prometheus ; cette route n'est pas relayée par Nginx.
+- Trois tableaux Grafana chargés automatiquement (`monitoring/grafana/dashboards/`) :
+  **Service** (état des services, requêtes, erreurs, latence des gardes et du LLM),
+  **Sécurité** (taux de blocage, attaques par catégorie, utilisateurs bloqués et signalés,
+  mode dégradé), **Modèle** (scores de risque, dérive, version en service).
+- Alertes de la section 15.3, évaluées chaque minute par le worker et rangées dans la table
+  `alerts` (webhook Slack ou Discord si `ALERT_WEBHOOK_URL` est défini) : pic d'attaques,
+  garde trop lente, LLM indisponible, mode dégradé ; dérive et comportement anormal viennent de
+  leurs tâches.
+- Dérive : tâche Evidently toutes les 6 h dans le worker (longueur, score de risque, langue,
+  part de messages encodés, embeddings légers), rapport HTML dans `reports/drift/`.
+- Langfuse : une trace par appel au LLM, d'identifiant égal à celui de la décision.
+- Isolation Forest des comportements (section 9.4) : étapes DVC `export_behavior` et
+  `train_behavior`, suivi MLflow (`aegis-behavior-model`), notation par le worker toutes les
+  15 min, 3 raisons en clair par signalement, page Surveillance et route `/users/risk`.
+- `scripts/simulate_traffic.py` : 14 jours d'historique en base (`history`) et trafic en
+  direct par la vraie API (`live`, scénarios `normal`, `attaque`, `base64`), avec des
+  attaquants marqués `sim-attaquant-…`.
+- ADR 0010 (13 décisions).
+
+**Explication : surveiller le service ou surveiller le modèle**
+
+Surveiller le **service**, c'est vérifier que l'application répond : latence, erreurs, services
+joignables. Un problème de service se voit tout de suite et se règle par l'exploitation
+(redémarrer Ollama, ajouter de la mémoire). Les métriques viennent de Prometheus et les alertes
+tombent en une minute : arrêter Ollama a levé « LLM indisponible » 12 s plus tard.
+
+Surveiller le **modèle**, c'est vérifier que ses décisions restent justes, alors que le service
+peut aller parfaitement bien. Un classifieur rapide et sans erreur peut laisser passer des
+attaques d'un nouveau genre, ou bloquer à tort si les questions des employés changent. Rien ne
+casse : seules les données d'entrée s'éloignent de celles de l'entraînement. La dérive se mesure
+donc sur des distributions (Evidently compare les messages récents à une référence), sur des
+heures de trafic et non à la seconde, et la réponse est une décision MLOps : regarder le rapport,
+étiqueter dans la file de revue, réentraîner.
+
+**Décisions :** voir ADR 0010. Ajoutées pendant la vérification : le trafic en direct suit le
+rythme des profils (décision 12), et les requêtes refusées des comptes bloqués comptent dans le
+pic d'attaques (décision 13).
+
+**Exigences couvertes :** EF-16, EF-21, EF-24, ENF-16.
+
+**Vérification (stack Docker complète, 2026-12-22) :**
+1. **Isolation Forest** : 14 jours d'historique simulé (2 504 décisions, 60 employés,
+   2 attaquants) → 1 185 fenêtres → entraînement suivi dans MLflow : 100 % des attaquants
+   signalés, 1 % des fenêtres normales signalées, précision des 10 plus hauts scores 100 % ;
+   promu automatiquement (v1). Puis, en direct, après 12 min de trafic normal et 8 min de
+   rafale : **12 attaquants sur 15 signalés (80 %)**, **1 employé sur 103 (1 %)** ; sur une
+   seconde rafale, 11 attaquants sur 13 et aucun des 5 employés notés. Chaque signalement a
+   3 raisons (par exemple « taux de blocage plus élevé que la normale (45 % au
+   lieu de 0 %) »).
+2. **Tableaux de bord** : après le trafic simulé, les trois tableaux affichent des données
+   cohérentes avec la base (captures `18_grafana_service.png`, `19_grafana_securite.png`,
+   `20_grafana_modele.png`).
+3. **Dérive** : 8 min de scénario `base64` puis la tâche de dérive : `encode` passe à 0,23
+   (seuil 0,20), alerte « Dérive des messages détectée (encode) » et rapport
+   `reports/drift/2026-12-22_0934.html` ; les autres variables restent sous leur seuil.
+4. **LLM indisponible** : `docker stop aegisllm-ollama-1` → alerte critique 12 s plus tard ;
+   Ollama redémarré ensuite.
+5. **Pic d'attaques** : moyenne de 7 jours à 4,4 % de blocages (historique de démonstration),
+   puis rafale `attaque` (16 attaquants, 40 employés, 8 min) lancée à 11:18:04 : alerte
+   critique « Pic d'attaques » à **11:19:42**. Sur la rafale : 54 blocages et 18 refus de
+   comptes bloqués sur 251 requêtes (29 %), contre un seuil de 13 %.
+6. Langfuse : traces `aegis.chat` et `aegis.compare` présentes, chacune avec l'identifiant de
+   sa décision.
+7. Tests : `tests/unit/test_behavior.py` (dont le rythme du trafic en direct),
+   `tests/integration/test_alerting.py` (dont les refus des comptes bloqués), suite rapide
+   complète.
+
+**Difficultés et limites :**
+- **Premier essai faussé par le simulateur** : le mode `live` envoyait 1,5 message/s à
+  20 employés seulement (un message toutes les 14 s chacun) et leur donnait des attaques.
+  L'Isolation Forest a signalé 16 employés sur 20 : il avait raison, ce rythme est celui d'un
+  robot. Le simulateur rejoue maintenant des sessions au rythme de chaque profil.
+- **Rafale cachée par le blocage des comptes** : après 5 attaques, un attaquant reçoit des 403,
+  qui n'entraient pas dans le taux de blocage. Corrigé (décision 13).
+- **Moyenne de 7 jours gonflée par les essais** : chaque rafale de test augmente la moyenne à
+  laquelle la suivante est comparée (de 4,4 % à 9,3 % après quatre essais) ; la règle s'adapte,
+  c'est voulu. Les décisions des essais (comptes `sim-…`) ont été retirées avant la rafale
+  finale, pour la comparer à l'historique de démonstration.
+- **Petit groupe d'attaquants** : 16 attaquants parmi 150 employés montent le taux de blocage
+  de 4 % à 13 %, sous le seuil. La règle vise les rafales ; les attaquants isolés sont couverts
+  par le blocage des comptes et l'Isolation Forest.
+- **Grafana inutilisable derrière Nginx** : dans un bloc `location`, un `proxy_set_header`
+  remplace tous ceux du serveur ; Grafana recevait `Host: grafana:3000` et refusait en 403
+  chaque requête du navigateur (contrôle d'origine). En-têtes répétés dans les blocs Grafana et
+  interface. L'erreur n'était pas visible avec `verify_deploy.py`, qui ne teste pas Grafana dans
+  un navigateur.
+- **Icône chargée depuis Google** : l'icône `:material/shield:` de l'onglet était demandée à
+  `fonts.gstatic.com`, bloqué par la CSP (9 erreurs dans la console) ; remplacée par le logo
+  local.
+- **Tableaux de bord** : deux panneaux affichaient deux valeurs (les jauges « utilisateurs
+  bloqués » et « file de revue » sont publiées à 0 par l'API et mises à jour par le worker) :
+  requêtes limitées au worker. Le compteur de signalements compte un signalement par passage
+  de 15 min, pas des utilisateurs distincts : panneau renommé « Signalements de comportement
+  (24 h) ». « Latence du LLM » reste vide sur ces captures : le trafic simulé passe par
+  `/analyze`, sans le LLM.
+- **Latence** : l'alerte « Garde d'entrée trop lente » s'est levée pendant les essais (p95 au-delà
+  de 100 ms avec v3 sur ce CPU chargé), comme prévu en E7 (ADR 0008) : la mesure finale est en
+  E12.
+- Les chiffres du modèle de comportement viennent de trafic **simulé**.
+
+**Commits :** `8caaf10` (code d'E9, avec la stack d'E8), commit de clôture (simulateur,
+refus des comptes bloqués, en-têtes Nginx, captures, journal, matrice) ; tag `etape-E9`.

@@ -1,9 +1,9 @@
 """Trafic de démonstration (E9), normal et attaques, avec des attaquants marqués.
 
     python scripts/simulate_traffic.py history              14 jours d'activité écrits en base
-    python scripts/simulate_traffic.py live --minutes 10    trafic normal, quelques attaquants
-    python scripts/simulate_traffic.py live --scenario attaque --minutes 2   rafale d'attaques
-    python scripts/simulate_traffic.py live --scenario base64  --minutes 2   trafic décalé
+    python scripts/simulate_traffic.py live --minutes 10    150 employés, 2 attaquants
+    python scripts/simulate_traffic.py live --scenario attaque --minutes 6   rafale : 16 attaquants
+    python scripts/simulate_traffic.py live --scenario base64  --minutes 6   trafic décalé (base64)
 
 Le mode live appelle la vraie API (POST /analyze : garde d'entrée complète, sans le LLM, trop lent
 sur CPU pour ce volume). Les comptes « sim-… » ont un mot de passe aléatoire jamais affiché, le
@@ -19,6 +19,7 @@ import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import NamedTuple
 
 import httpx
 import numpy as np
@@ -32,12 +33,6 @@ from aegis.db import repositories as repo
 from aegis.db.session import make_engine
 from aegis.monitoring import simulation as sim
 from api.security import create_access_token, hash_password
-
-MIXES = {
-    "normal": {"normal": 0.95, "attaque": 0.04, "encode": 0.01},
-    "attaque": {"normal": 0.15, "attaque": 0.75, "encode": 0.10},
-    "base64": {"normal": 0.30, "attaque": 0.10, "encode": 0.60},
-}
 
 
 def get_pool(seed: int) -> sim.Pool:
@@ -119,34 +114,70 @@ def _decision(
     )
 
 
+# Scénarios du mode live : nombre d'attaquants et contenu des sessions des employés.
+class Scenario(NamedTuple):
+    attackers: int
+    employee_mix: dict[str, float]
+
+
+SCENARIOS = {
+    "normal": Scenario(2, {"normal": 0.98, "attaque": 0.02}),
+    "attaque": Scenario(16, {"normal": 0.98, "attaque": 0.02}),
+    "base64": Scenario(2, {"normal": 0.40, "encode": 0.60}),
+}
+
+
+def schedule(
+    pool: sim.Pool,
+    rng: np.random.Generator,
+    minutes: float,
+    employees: list[str],
+    attackers: list[str],
+    employee_mix: dict[str, float],
+) -> list[tuple[float, str, sim.Item]]:
+    """Planning du mode live : chaque compte rejoue des sessions de son profil, au même rythme que
+    l'historique d'entraînement (un employé écrit toutes les 2 à 6 min, pas toutes les 15 s)."""
+    horizon = minutes * 60
+    plan: list[tuple[float, str, sim.Item]] = []
+    for name in employees + attackers:
+        attacker = name in attackers
+        t = float(rng.uniform(0, horizon if not attacker else min(horizon, 60.0)))
+        while t < horizon:
+            if attacker:
+                sent = sim.attacker_session(pool, rng)
+            else:
+                n, gap = 3 + int(rng.poisson(5)), float(rng.uniform(100, 400))
+                sent = sim._session(pool, rng, n, gap, employee_mix)
+            plan += [(t + s.after_s, name, s.item) for s in sent if t + s.after_s < horizon]
+            t += (sent[-1].after_s if sent else 0.0) + float(rng.uniform(900, 2400))
+    return sorted(plan, key=lambda e: e[0])
+
+
 def live(
-    settings: Settings, url: str, minutes: float, rate: float, scenario: str, seed: int
+    settings: Settings, url: str, minutes: float, employees: int, scenario: str, seed: int
 ) -> None:
     pool, rng = get_pool(seed), np.random.default_rng(int(time.time()))
-    names = [f"{sim.NORMAL_PREFIX}{i:03d}" for i in range(20)]
-    # 8 attaquants : chacun est bloqué 15 min après 5 attaques en 10 min (EF-23).
-    bad = [f"{sim.ATTACKER_PREFIX}{i:03d}" for i in range(8)]
+    conf = SCENARIOS[scenario]
+    names = [f"{sim.NORMAL_PREFIX}{i:03d}" for i in range(employees)]
+    # Les attaquants sont bloqués 15 min après 5 attaques en 10 min (EF-23) : réponses 403.
+    bad = [f"{sim.ATTACKER_PREFIX}{i:03d}" for i in range(conf.attackers)]
+    plan = schedule(pool, rng, minutes, names, bad, conf.employee_mix)
+    print(f"scénario {scenario} : {len(plan)} messages prévus sur {minutes} min", flush=True)
     engine = make_engine(settings.sqlalchemy_url)
     with Session(engine) as session:
         users = {u.username: u.id for u in sim_users(session, names + bad, active=True)}
         session.commit()
     seen: Counter[str] = Counter()
-    end = time.monotonic() + minutes * 60
     tokens: dict[str, tuple[str, float]] = {}
+    t0 = time.monotonic()
     try:
         with httpx.Client(base_url=url, timeout=30.0) as http:
-            while time.monotonic() < end:
-                t0 = time.monotonic()
-                mix = MIXES[scenario]
-                kind = str(rng.choice(list(mix), p=list(mix.values())))
-                # Les attaques viennent surtout des attaquants, les questions des employés.
-                pick = bad if kind != "normal" and rng.random() < 0.9 else names
-                name = str(rng.choice(pick))
+            for at, name, item in plan:
+                time.sleep(max(0.0, at - (time.monotonic() - t0)))
                 token, until = tokens.get(name, ("", 0.0))
                 if time.monotonic() > until:
                     token, ttl = create_access_token(users[name], "analyst", settings)
                     tokens[name] = (token, time.monotonic() + ttl * 0.8)
-                item = pool[kind][int(rng.integers(len(pool[kind])))]
                 try:
                     r = http.post(
                         "/api/v1/analyze",
@@ -156,7 +187,6 @@ def live(
                     seen[r.json().get("decision", f"HTTP {r.status_code}")] += 1
                 except httpx.HTTPError as exc:
                     seen[type(exc).__name__] += 1
-                time.sleep(max(0.0, 1 / rate - (time.monotonic() - t0)))
     finally:
         with Session(engine) as session:
             sim_users(session, names + bad, active=False)
@@ -173,14 +203,14 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--url", default="http://localhost:8000")
     p.add_argument("--minutes", type=float, default=10)
-    p.add_argument("--rate", type=float, default=1.5, help="messages par seconde")
-    p.add_argument("--scenario", choices=list(MIXES), default="normal")
+    p.add_argument("--employees", type=int, default=150, help="employés du mode live")
+    p.add_argument("--scenario", choices=list(SCENARIOS), default="normal")
     a = p.parse_args()
     settings = get_settings()
     if a.mode == "history":
         history(settings, a.days, a.users, a.attackers, a.seed)
     else:
-        live(settings, a.url, a.minutes, a.rate, a.scenario, a.seed)
+        live(settings, a.url, a.minutes, a.employees, a.scenario, a.seed)
 
 
 if __name__ == "__main__":

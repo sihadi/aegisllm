@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from aegis.config import Settings
 from aegis.db import models
+from aegis.monitoring import metrics
 from api.errors import ApiError
 from api.security import InvalidTokenError, api_key_matches, decode_access_token, hash_api_key
 
@@ -78,6 +79,7 @@ def _user_from_token(token: str, db: Session, settings: Settings) -> models.User
     if user.role != data.role:  # rôle changé depuis l'émission du token
         raise ApiError(401, "Authentification invalide ou expirée.")
     if user.blocked_until and _aware(user.blocked_until) > datetime.now(UTC):
+        metrics.BLOCKED_USER_REQUESTS.inc()  # compté comme une attaque bloquée (pic d'attaques)
         raise ApiError(403, "Compte temporairement bloqué.", code="user_blocked")
     return user
 

@@ -15,7 +15,8 @@ import ui_state
 
 HERE = Path(__file__).parent
 
-st.set_page_config(page_icon=":material/shield:", layout="wide")
+# Icône locale : « :material/… » en favicon vient de fonts.gstatic.com, bloqué par la CSP.
+st.set_page_config(page_icon=str(HERE / "assets" / "logo.svg"), layout="wide")
 st.logo(str(HERE / "assets" / "logo.svg"))
 
 auth = ui_state.current_auth()

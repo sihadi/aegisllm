@@ -31,6 +31,10 @@ LLM_LATENCY = Histogram(
     buckets=(0.5, 1, 2, 5, 10, 20, 30, 60),
 )
 LLM_ERRORS = Counter("aegis_llm_errors_total", "Appels au LLM en échec", ["type"])
+BLOCKED_USER_REQUESTS = Counter(
+    "aegis_blocked_user_requests_total",
+    "Requêtes refusées car le compte est bloqué après des attaques répétées (EF-23)",
+)
 DEGRADED = Counter("aegis_degraded_total", "Passages en mode dégradé (section 10.3)", ["component"])
 RISK_SCORE = Histogram(
     "aegis_risk_score", "Score de risque des messages", ["application"], buckets=_SCORE_BUCKETS
