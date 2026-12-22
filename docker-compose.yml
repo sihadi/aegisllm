@@ -22,6 +22,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 300s  # création de la base au premier démarrage, lente sur un disque chargé
     networks: [aegis]
 
   minio:
@@ -62,6 +63,7 @@ services:
     build:
       context: .
       dockerfile: docker/mlflow.Dockerfile
+    image: aegisllm-mlflow:latest  # nom fixe : make build le construit sous ce nom
     <<: *restart
     init: true  # récupère les workers morts (sinon processus zombies, conteneur impossible à arrêter)
     depends_on:
@@ -271,6 +273,8 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      # SQLite en mode WAL : beaucoup moins d'écritures synchrones pendant les migrations.
+      GF_DATABASE_WAL: "true"
     volumes:
       - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -282,9 +286,9 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-      # Premier démarrage : plusieurs centaines de migrations SQLite (plus de 15 min sur un
-      # disque chargé) ; les démarrages suivants prennent quelques secondes.
-      start_period: 1200s
+      # Premier démarrage : plusieurs centaines de migrations SQLite (45 min sur la machine
+      # propre du test E8, disque saturé) ; les démarrages suivants prennent quelques secondes.
+      start_period: 3600s
     networks: [aegis]
 
 volumes:

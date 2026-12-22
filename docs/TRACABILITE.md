@@ -14,7 +14,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | EF-03 | Chat protégé | Obligatoire | E5, E6 | `api/routers/chat.py`, `api/pipeline.py`, `llm/assistant_rh.py`, `ui/app_pages/1_Chat.py` | `tests/integration/test_chat.py`, `tests/integration/test_ui.py`, `tests/llm/test_ollama_live.py` | fait | 905877e |
 | EF-04 | Garde d'entrée | Obligatoire | E3 | `guards/normalize.py`, `rules.py`, `classifier.py`, `decision.py`, `input_guard.py` | `tests/unit/test_input_guard.py`, `test_rules.py`, `test_normalize.py` | fait | c9f979f |
 | EF-05 | Analyse de la conversation | Obligatoire | E3 | `guards/input_guard.py` | `tests/unit/test_input_guard.py`, `tests/integration/test_chat.py` | fait | c9f979f, 5816800 |
-| EF-06 | Garde de sortie | Obligatoire | E3 | `guards/output_guard.py`, `canary.py`, `pii.py` | `tests/unit/test_output_guard.py`, `test_canary.py`, `test_pii.py` | fait (secret de l'application bloqué aussi ; spaCy à tester dans l'image, E8) | c9f979f, 5816800 |
+| EF-06 | Garde de sortie | Obligatoire | E3 | `guards/output_guard.py`, `canary.py`, `pii.py` | `tests/unit/test_output_guard.py`, `test_canary.py`, `test_pii.py` | fait (secret de l'application bloqué aussi ; spaCy `fr_core_news_md` dans l'image depuis E8) | c9f979f, 5816800, 74ab713 |
 | EF-07 | Analyseur de prompt | Obligatoire | E4, E6 | `api/routers/analyze.py`, `ui/app_pages/2_Analyseur.py` | `tests/integration/test_analyze.py`, `tests/integration/test_ui.py` | fait | 905877e |
 | EF-08 | Comparaison avec et sans pare-feu | Obligatoire | E5, E6 | `api/routers/chat.py` (`/compare`), `ui/app_pages/2_Analyseur.py` | `tests/integration/test_compare.py`, `tests/integration/test_ui.py` | fait | 905877e |
 | EF-09 | Signalement d'erreur | Obligatoire | E4, E6 | `api/routers/feedback.py`, `ui/app_pages/1_Chat.py` | `tests/integration/test_api_misc.py`, `tests/integration/test_ui.py` | fait | 905877e |
@@ -47,16 +47,16 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | ENF-03 | Qualité du modèle | faux blocages ≤ 2 % | E2, E7 | `models/evaluate.py` | `tests/model/test_thresholds.py`, MLflow | atteint par v3 (0 %) | 26bcfc2, b51407d |
 | ENF-04 | Sécurité du LLM | 0 fuite du canary | E11 | `redteam/` | Rapport Red Team, promptfoo | à faire | |
 | ENF-05 | Fiabilité | Mode de panne, jamais de 500 brut | E5 | `guards/input_guard.py`, `guards/output_guard.py`, `api/pipeline.py`, `llm/ollama_client.py` | `tests/integration/test_failure_modes.py`, `tests/unit/test_ollama_client.py` | fait | c9f979f, 34c3449, 5816800 |
-| ENF-06 | Disponibilité | Health check + redémarrage auto | E8 | `docker-compose.yml` | `docker compose ps`, test de redémarrage | à faire | |
+| ENF-06 | Disponibilité | Health check + redémarrage auto | E8 | `docker-compose.yml`, `worker.py` (battement) | `scripts/verify_deploy.py --restart` (services *healthy*, relance après `kill -9`), `tests/unit/test_worker.py` | fait | 8caaf10, 74ab713 |
 | ENF-07 | Charge | 50 utilisateurs, p95 ≤ 300 ms | E12 | — | `tests/load/locustfile.py` | à faire | |
-| ENF-08 | Sécurité de l'API | OWASP API Top 10, 0 alerte haute ZAP | E4, E8, E12 | `api/`, `docker/nginx.conf` | `tests/security/`, rapport OWASP ZAP | en cours (rôles, débit, tailles, validation, CORS ; Nginx et ZAP en E8/E12) | 34c3449 |
+| ENF-08 | Sécurité de l'API | OWASP API Top 10, 0 alerte haute ZAP | E4, E8, E12 | `api/`, `docker/nginx.conf` | `tests/security/`, rapport OWASP ZAP | en cours (rôles, débit, tailles, validation, CORS ; Nginx : HTTPS, en-têtes, `X-Forwarded-For` remplacé, `/metrics` non relayée (E8) ; ZAP en E12) | 34c3449, 8caaf10 |
 | ENF-09 | Sécurité du code | 0 Bandit haut, 0 pip-audit, 0 gitleaks | E0, E12 | CI, `.pre-commit-config.yaml` | Rapports Bandit, pip-audit, gitleaks | en cours | |
 | ENF-10 | Sécurité des images | 0 critique Trivy | E8, E12 | `docker/` | Rapport Trivy | à faire | |
 | ENF-11 | Confidentialité | Troncature 500 car., masquage, purge 30 j | E4 | `db/repositories/__init__.py` | `tests/integration/test_analyze.py`, `test_api_misc.py` | fait (purge planifiée par le worker en E9) | 34c3449 |
 | ENF-12 | Traçabilité | Version modèle/politique, app, user, date | E4 | `db/models.py` (`decisions`) | `tests/integration/test_analyze.py` | fait | 34c3449 |
 | ENF-13 | Reproductibilité | `dvc repro`, graines, dépendances épinglées | E0, E1, E2, E13 | `dvc.yaml`, `params.yaml`, `uv.lock` | `dvc repro` en CI | en cours | 3e1c21a, ee4b65b, 26bcfc2 |
 | ENF-14 | Qualité du code | Ruff, mypy, couverture ≥ 70 % | E0, E12 | `pyproject.toml`, pre-commit | Rapport de couverture, Ruff, mypy | en cours (couverture 84 %) | 34c3449 |
-| ENF-15 | Portabilité | `docker compose up`, 16 Go, sans GPU | E8 | `docker-compose.yml`, `Makefile` | Procédure E8 sur machine propre | à faire | |
+| ENF-15 | Portabilité | `docker compose up`, 16 Go, sans GPU | E8 | `docker-compose.yml`, `Makefile`, `docker/` | Procédure E8 sur machine propre (journal E8), CPU seul | fait | 8caaf10, 74ab713 |
 | ENF-16 | Observabilité | Logs JSON, Prometheus, Langfuse | E4, E9 | `monitoring/logging.py`, `metrics.py`, `tracing.py` | `tests/unit/test_logging.py`, `test_tracing.py`, `tests/integration/test_chat.py` | en cours (logs JSON, request_id, traces Langfuse, compteurs Prometheus ; /metrics et Grafana en E9) | 34c3449, 5816800 |
 | ENF-17 | Langues | FR, EN, darija ; recall par langue | E1, E7 | `data/augment.py`, `models/evaluate.py` | Recall par langue dans MLflow | fait (v3 : en 94,6 %, fr 91,4 %, darija 87,5 %) | 3e1c21a, b51407d |
 | ENF-18 | Documentation | README, Swagger, journal, ADR, matrice | E0, E13 | `README.md`, `docs/` | Revue finale | en cours | |
@@ -73,7 +73,7 @@ Chaque test porte `@pytest.mark.req("<ID>")`. Pour retrouver les tests d'une exi
 | E5 | Ollama et chat protégé | terminé | `etape-E5` |
 | E6 | Premières interfaces Streamlit | terminé | `etape-E6` |
 | E7 | Augmentation des données et modèles avancés | terminé | `etape-E7` |
-| E8 | Déploiement Docker complet | à faire | |
+| E8 | Déploiement Docker complet | terminé | `etape-E8` |
 | E9 | Surveillance et observabilité | à faire | |
 | E10 | Administration et boucle humaine | à faire | |
 | E11 | Red Team Lab et client Python | à faire | |

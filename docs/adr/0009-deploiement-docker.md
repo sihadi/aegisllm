@@ -76,6 +76,14 @@ Contraintes : CPU seulement, 16 Go de RAM, aucun service payant, aucun secret da
     L'image occupe un peu plus de place sur le disque local ; cela ne change rien pour un
     registre, qui recompresse à l'envoi.
 
+12. **Réglages trouvés par le test sur machine propre** :
+    - nom d'image fixe pour MLflow (`aegisllm-mlflow:latest`) : sans lui, Compose nommait
+      l'image d'après le dossier du projet et ne trouvait pas celle de `make build` ;
+    - Ollama réessaie le téléchargement du modèle après une coupure au lieu de s'arrêter ;
+    - délais de démarrage du premier lancement : PostgreSQL 5 min, Grafana 1 h, avec SQLite en
+      mode WAL pour ses migrations ;
+    - Ollama garde le modèle en mémoire 24 h (`OLLAMA_KEEP_ALIVE`).
+
 ## Conséquences
 
 - Premier `make up` long : construction des images et téléchargement du modèle Ollama

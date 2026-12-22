@@ -181,7 +181,9 @@ def main(family: str) -> None:
     params = load_params()
     ev = params["evaluation"]
     threads = params["models"].get("v3", {}).get("train_threads")
-    if threads:
+    # torch seulement pour les modèles qui en ont besoin : l'image de l'API n'en contient pas, et
+    # `make seed` y évalue v1 (bug trouvé par le test sur machine propre, E8).
+    if threads and family in ("v2", "v3", "reference"):
         import torch
 
         torch.set_num_threads(int(threads))
