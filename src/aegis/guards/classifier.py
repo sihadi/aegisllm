@@ -40,6 +40,40 @@ def load_from_file(path: Path) -> LoadedModel:
     return LoadedModel(model, f"fichier:{path.name}")
 
 
+def _cached_model_dir(version: str) -> str:
+    """Dossier local de la version du registre, téléchargée une seule fois.
+
+    Une version du registre ne change jamais : on la garde dans `AEGIS_MODEL_CACHE` (volume
+    persistant en Docker). Sans cache, l'API retéléchargeait le modèle à chaque démarrage
+    (plusieurs minutes sur ce poste). En cas d'échec, on lit directement le registre.
+    """
+    import os
+
+    import mlflow
+
+    from aegis.models.tracking import REGISTERED_MODEL
+
+    uri = f"models:/{REGISTERED_MODEL}/{version}"
+    root = os.environ.get("AEGIS_MODEL_CACHE")
+    if not root:
+        return uri
+    target = Path(root) / REGISTERED_MODEL / str(version)
+    done = target / ".complet"
+    if done.exists() and Path(done.read_text(encoding="utf-8").strip()).exists():
+        log.info("modèle v%s lu dans le cache local", version)
+        return done.read_text(encoding="utf-8").strip()
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        local = mlflow.artifacts.download_artifacts(
+            artifact_uri=uri, dst_path=str(target / "model")
+        )
+        done.write_text(local, encoding="utf-8")  # écrit en dernier : le cache n'est jamais partiel
+        return local
+    except OSError as exc:  # disque plein ou non accessible en écriture : pas de cache
+        log.warning("cache du modèle impossible (%s) : lecture directe du registre", exc)
+        return uri
+
+
 def load_production(alias: str = "production") -> LoadedModel:
     """Charge la version du registre qui porte l'alias (par défaut `production`)."""
     import mlflow
@@ -49,7 +83,7 @@ def load_production(alias: str = "production") -> LoadedModel:
 
     mlflow.set_tracking_uri(tracking_uri())
     mv = MlflowClient().get_model_version_by_alias(REGISTERED_MODEL, alias)
-    pyfunc = mlflow.pyfunc.load_model(f"models:/{REGISTERED_MODEL}@{alias}")
+    pyfunc = mlflow.pyfunc.load_model(_cached_model_dir(mv.version))
     model = pyfunc.unwrap_python_model().model
     log.info("modèle %s v%s chargé (%s)", REGISTERED_MODEL, mv.version, model.version)
     return LoadedModel(model, str(mv.version))

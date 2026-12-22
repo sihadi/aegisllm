@@ -5,11 +5,17 @@
 
 x-restart: &restart
   restart: unless-stopped
+  stop_grace_period: 60s  # arrêt propre même sur une machine chargée (défaut Docker : 10 s)
 
 services:
   postgres:
     image: postgres:17-alpine
     <<: *restart
+    # Arrêt propre : avec les 10 s par défaut, PostgreSQL chargé était tué en plein arrêt, puis
+    # repartait en récupération (synchronisation de 340 s mesurée) et bloquait toute la stack.
+    stop_grace_period: 120s
+    # Après un arrêt brutal, synchroniser le système de fichiers d'un coup au lieu de fichier par fichier.
+    command: ["postgres", "-c", "recovery_init_sync_method=syncfs"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER manquant dans .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD manquant dans .env}
@@ -22,7 +28,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 300s  # création de la base au premier démarrage, lente sur un disque chargé
+      start_period: 900s  # création de la base ou récupération après arrêt brutal, lentes ici
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   minio:
@@ -41,6 +48,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 300s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   # Tâche ponctuelle : crée les buckets dvc, mlflow et reports puis s'arrête.
@@ -94,6 +103,7 @@ services:
       # MLflow importe des centaines de modules au démarrage : environ 8 min mesurées sur le
       # poste de développement chargé (journal E7). Les échecs pendant ce délai ne comptent pas.
       start_period: 900s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   # LLM local. Télécharge le modèle au premier démarrage (~2 Go) : « healthy » seulement après.
@@ -106,6 +116,11 @@ services:
       # Modèle gardé en mémoire 24 h (défaut Ollama : 5 min). Recharger 2 Go depuis un disque
       # lent dépasse le délai de 30 s de l'API : la première question après une pause échouait.
       OLLAMA_KEEP_ALIVE: "-1"  # jamais déchargé : un rechargement de 2 Go dépasse 30 s ici
+      # CPU seul : sans ces variables, Ollama cherche un GPU CUDA puis Vulkan (30 à 80 s perdus).
+      OLLAMA_LLM_LIBRARY: cpu
+      CUDA_VISIBLE_DEVICES: "-1"
+      GGML_VK_VISIBLE_DEVICES: "-1"
+      HIP_VISIBLE_DEVICES: "-1"
     volumes:
       - ollama_models:/root/.ollama
       - ./docker/ollama-entrypoint.sh:/entrypoint.sh:ro
@@ -116,6 +131,7 @@ services:
       timeout: 10s
       retries: 120  # jusqu'à 30 min pour le premier téléchargement
       start_period: 30s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   # Traces des appels au LLM (section 15.5). Langfuse v2 : seulement PostgreSQL comme dépendance
@@ -148,6 +164,7 @@ services:
       timeout: 10s  # premier démarrage lent (migrations) sur une machine chargée
       retries: 20
       start_period: 900s  # migrations du premier démarrage, lentes sur un disque chargé
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   # ------------------------------------------------------------------ application
@@ -169,6 +186,8 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
       MINIO_URL: http://minio:9000
       CORS_ORIGINS: '["https://${TLS_HOSTNAME:-localhost}"]'
+      # Modèle du registre gardé sur le volume : téléchargé une fois par version, pas à chaque démarrage.
+      AEGIS_MODEL_CACHE: /app/data/model-cache
     volumes:
       - app_data:/app/data
     depends_on:
@@ -183,6 +202,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 900s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   # Tâches planifiées : purge (ENF-11), alertes, dérive, comportement. Même image que l'API.
@@ -204,6 +224,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 300s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   ui:
@@ -224,6 +245,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 600s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   nginx:
@@ -260,6 +282,8 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+      start_period: 300s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
   grafana:
@@ -289,6 +313,7 @@ services:
       # Premier démarrage : plusieurs centaines de migrations SQLite (45 min sur la machine
       # propre du test E8, disque saturé) ; les démarrages suivants prennent quelques secondes.
       start_period: 3600s
+      start_interval: 2s  # test rapproché pendant le démarrage
     networks: [aegis]
 
 volumes:

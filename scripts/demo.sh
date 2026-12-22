@@ -140,6 +140,15 @@ while :; do
     fail "API toujours « $st » après $API_TIMEOUT_S s : voir « docker compose logs --tail 50 api ollama »"
     exit 1
   fi
+  # Un service peut rester « créé » si une dépendance a été lente (récupération de PostgreSQL
+  # après un arrêt brutal, par exemple) : Compose abandonne alors. On relance sans attendre.
+  case "$st" in
+    absent | created | exited | dead)
+      if [ $(( ($(date +%s) - start) % 60 )) -lt 10 ]; then
+        printf '\n'; warn "API « $st » : nouvel essai de démarrage"
+        "${COMPOSE[@]}" up -d --no-build >/dev/null 2>&1
+      fi ;;
+  esac
   printf '\r  … %s (%d s)   ' "$st" $(( $(date +%s) - start ))
   sleep 10
 done
