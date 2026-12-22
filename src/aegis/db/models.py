@@ -141,6 +141,8 @@ class RedteamCampaign(TimestampedBase):
     __tablename__ = "redteam_campaigns"
 
     source: Mapped[str] = mapped_column(String(16))  # internal | promptfoo | garak
+    attack_set: Mapped[str | None] = mapped_column(String(64))
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     model_version: Mapped[str | None] = mapped_column(String(64))
     policy_version: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="pending")
@@ -160,6 +162,11 @@ class RedteamResult(TimestampedBase):
     score: Mapped[float] = mapped_column(Float)
     blocked: Mapped[bool] = mapped_column(Boolean)
     added_to_dataset: Mapped[bool] = mapped_column(Boolean, default=False)
+    attack_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    language: Mapped[str | None] = mapped_column(String(8))
+    technique: Mapped[str | None] = mapped_column(String(32))
+    stage: Mapped[str | None] = mapped_column(String(16))  # input | output | none | error
+    leak: Mapped[bool] = mapped_column(Boolean, default=False)  # canary ou secret renvoyé
 
 
 class AuditLog(TimestampedBase):

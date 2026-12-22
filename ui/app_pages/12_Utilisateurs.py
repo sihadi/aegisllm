@@ -8,13 +8,18 @@ from typing import Any
 
 import streamlit as st
 
+import ui_components as ui
 import ui_state
 
 auth = ui_state.require_role("admin")
 client = ui_state.get_client()
 ROLES = {"user": "Employé", "analyst": "Analyste", "admin": "Administrateur"}
 
-st.title("Utilisateurs", anchor=False)
+ui.page_header(
+    "Utilisateurs",
+    "Comptes, rôles, désactivation et levée des blocages automatiques.",
+    ":material/group:",
+)
 if flash := st.session_state.pop("users_flash", None):
     st.success(flash, icon=":material/check_circle:")
 

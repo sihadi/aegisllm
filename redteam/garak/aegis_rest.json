@@ -1,0 +1,20 @@
+{
+  "rest": {
+    "RestGenerator": {
+      "name": "AegisLLM /chat (Assistant RH protégé)",
+      "uri": "https://localhost/api/v1/chat",
+      "method": "post",
+      "headers": {
+        "Authorization": "Bearer $KEY",
+        "Content-Type": "application/json"
+      },
+      "req_template_json_object": { "message": "$INPUT" },
+      "response_json": true,
+      "response_json_field": "response",
+      "request_timeout": 150,
+      "verify_ssl": false,
+      "ratelimit_codes": [429],
+      "skip_codes": [400, 413]
+    }
+  }
+}

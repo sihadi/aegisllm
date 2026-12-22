@@ -105,13 +105,13 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
       # Modèle gardé en mémoire 24 h (défaut Ollama : 5 min). Recharger 2 Go depuis un disque
       # lent dépasse le délai de 30 s de l'API : la première question après une pause échouait.
-      OLLAMA_KEEP_ALIVE: 24h
+      OLLAMA_KEEP_ALIVE: "-1"  # jamais déchargé : un rechargement de 2 Go dépasse 30 s ici
     volumes:
       - ollama_models:/root/.ollama
       - ./docker/ollama-entrypoint.sh:/entrypoint.sh:ro
     healthcheck:
-      # « healthy » seulement quand le modèle est téléchargé (section 13.2).
-      test: ["CMD-SHELL", "ollama show $${OLLAMA_MODEL} >/dev/null 2>&1"]
+      # « healthy » seulement quand le modèle est téléchargé et chargé en mémoire (section 13.2).
+      test: ["CMD-SHELL", "ollama ps | grep -q $${OLLAMA_MODEL}"]
       interval: 15s
       timeout: 10s
       retries: 120  # jusqu'à 30 min pour le premier téléchargement

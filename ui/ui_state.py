@@ -51,6 +51,10 @@ PAGES: tuple[PageDef, ...] = (
             "revue",
             "Messages incertains, signalés ou fuites : dites s'il s'agit d'une attaque ; les "
             "étiquettes rejoignent le dataset au prochain réentraînement."),
+    PageDef("app_pages/4_RedTeam.py", "Red Team Lab", ":material/swords:", "Sécurité", ADMIN,
+            "redteam",
+            "Campagnes d'attaques contre le chat protégé : taux de blocage par catégorie, écart "
+            "avec la précédente, fuites, et ajout des attaques passées au dataset."),
     PageDef("app_pages/5_Politiques.py", "Politiques", ":material/policy:", "Sécurité", ADMIN,
             "politiques",
             "Seuils, mode observation ou blocage, protections ; simulateur sur 7 jours avant "

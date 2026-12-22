@@ -49,7 +49,9 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.2:3b"  # famille llama3, taille adaptée au CPU (ADR 0006)
     ollama_timeout_s: float = 30.0
     ollama_retries: int = 2
-    ollama_num_predict: int = 120  # longueur maximale d'une réponse (tokens), ~25 s sur CPU
+    # Longueur maximale d'une réponse (tokens). Mesure E11 sur CPU chargé : 0,3 à 0,55 s par token,
+    # plus 2 à 5 s de lecture du message ; 40 tokens tiennent dans le délai de 30 s (ADR 0012).
+    ollama_num_predict: int = 40
     assistant_data_path: str = "data/demo/atlas_sa.json"  # créé par scripts/seed_demo.py
 
     # Observabilité
@@ -59,6 +61,7 @@ class Settings(BaseSettings):
     alert_webhook_url: str = ""
     prometheus_url: str = "http://prometheus:9090"
     minio_url: str = "http://minio:9000"
+    aegis_api_url: str = "http://api:8000"  # API vue du worker (campagnes Red Team)
 
     # Comptes de démonstration
     demo_admin_password: SecretStr = SecretStr("")

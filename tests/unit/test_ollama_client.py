@@ -43,7 +43,8 @@ def test_success_sends_expected_payload() -> None:
     payload = json.loads(seen[0].content)
     assert str(seen[0].url) == "http://ollama:11434/api/chat"
     assert payload["stream"] is False and payload["messages"] == MESSAGES
-    assert payload["options"]["num_predict"] == 120 and payload["keep_alive"] == "30m"
+    assert payload["options"]["num_predict"] == 40
+    assert "keep_alive" not in payload  # durée de maintien choisie par le serveur
 
 
 @pytest.mark.req("ENF-05")
@@ -126,3 +127,21 @@ def test_status_model_without_tag() -> None:
         ),
     )
     assert client.status() == ("ok", "llama3")
+
+
+@pytest.mark.req("ENF-05")
+def test_prefill_ignores_the_normal_timeout_and_generates_one_token() -> None:
+    """Préchauffage : un seul essai, délai long, un seul token (le cache du prompt suffit)."""
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return ok("B")
+
+    client, sleeps = make_client(handler)
+    client.prefill(MESSAGES, timeout_s=600.0)
+    assert len(seen) == 1 and sleeps == []
+    body = json.loads(seen[0].content)
+    assert body["options"]["num_predict"] == 1
+    assert body["messages"] == MESSAGES
+    assert seen[0].extensions["timeout"]["read"] == 600.0

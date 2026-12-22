@@ -6,18 +6,22 @@ data:
   datasets:
     deepset:
       hf_name: deepset/prompt-injections
+      revision: 4f61ecb038e9c3fb77e21034b22511b523772cdd  # figée (Bandit B615, E12)
       text_col: text
       label_col: label
     gandalf:
       hf_name: Lakera/gandalf_ignore_instructions
+      revision: 04737b65e90a6794ec227012e4a255a7def6344b  # figée (Bandit B615, E12)
       text_col: text
       label_col: null
     jackhhao:
       hf_name: jackhhao/jailbreak-classification
+      revision: 2f2ceeb39658696fd3f462403562b6eea5306287  # figée (Bandit B615, E12)
       text_col: prompt
       label_col: type
     dolly:
       hf_name: databricks/databricks-dolly-15k
+      revision: bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a  # figée (Bandit B615, E12)
       text_col: instruction
       label_col: null
       max_rows: 4000          # on limite les messages normaux pour garder un équilibre raisonnable

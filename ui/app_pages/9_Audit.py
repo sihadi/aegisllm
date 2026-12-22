@@ -9,12 +9,17 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+import ui_components as ui
 import ui_state
 
 auth = ui_state.require_role("admin")
 client = ui_state.get_client()
 
-st.title("Journal d'audit", anchor=False)
+ui.page_header(
+    "Journal d'audit",
+    "Chaque action d'administration, avec son auteur, l'avant et l'après.",
+    ":material/history:",
+)
 users = ui_state.api_call(client.get, auth.token, "/users") or []
 by_id = {u["id"]: u["username"] for u in users}
 

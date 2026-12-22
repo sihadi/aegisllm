@@ -11,13 +11,15 @@ from pathlib import Path
 
 import streamlit as st
 
+import ui_components
 import ui_state
 
 HERE = Path(__file__).parent
 
 # Icône locale : « :material/… » en favicon vient de fonts.gstatic.com, bloqué par la CSP.
 st.set_page_config(page_icon=str(HERE / "assets" / "logo.svg"), layout="wide")
-st.logo(str(HERE / "assets" / "logo.svg"))
+st.logo(str(HERE / "assets" / "logo.svg"), size="large")
+ui_components.apply_style()
 
 auth = ui_state.current_auth()
 home = st.Page(
@@ -40,9 +42,8 @@ if auth is not None:
 page = st.navigation(pages, position="sidebar")
 
 if auth is not None:
-    with st.sidebar:
-        st.divider()
-        st.markdown(f"**{auth.username}**")
+    with st.sidebar, st.container(border=True, key="user-card"):
+        st.markdown(f":material/account_circle: **{auth.username}**")
         st.caption(auth.role_label)
         st.button(
             "Se déconnecter",

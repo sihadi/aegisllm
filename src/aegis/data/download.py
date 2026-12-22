@@ -23,7 +23,8 @@ RAW_DIR = Path("data/raw")
 def download_classifier_dataset(key: str, cfg: dict[str, Any], seed: int) -> pd.DataFrame:
     from datasets import load_dataset  # import local : dépendance de l'extra `ml`
 
-    ds = load_dataset(cfg["hf_name"])
+    # Révision figée : un dataset modifié sur le Hub ne change pas les données en silence.
+    ds = load_dataset(cfg["hf_name"], revision=cfg["revision"])
     frames = []
     for split_name, split in ds.items():
         df = split.to_pandas()

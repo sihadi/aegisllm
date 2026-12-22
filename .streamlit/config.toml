@@ -1,9 +1,77 @@
 # Configuration de l'interface (lue depuis la racine du dépôt : streamlit run ui/streamlit_app.py).
 [client]
-toolbarMode = "minimal"   # pas de bouton « Deploy » ni d'options de développement
+toolbarMode = "viewer"    # menu « ⋮ » (choix clair / sombre) sans « Deploy » ni options de développement
 
 [browser]
 gatherUsageStats = false  # aucune télémétrie envoyée
 
+# Thème AegisLLM : mêmes couleurs que le rapport (docs/rapport/aegis.sty). Fond lavande clair,
+# menu latéral violet nuit, accent violet (texte blanc lisible sur les boutons principaux).
+# Les couleurs des verdicts (vert autorisé, orange nettoyé, rouge bloqué) restent distinctes.
 [theme]
-primaryColor = "#2563eb"  # bleu du logo ; texte blanc lisible sur les boutons principaux
+base = "light"
+baseRadius = "0.75rem"
+buttonRadius = "full"
+showSidebarBorder = false
+headingFontWeights = [800, 700, 700, 600, 600, 600]
+metricValueFontWeight = 800
+metricValueFontSize = "1.85rem"
+
+# Mode clair. Les sections light et dark activent le choix Clair / Sombre / Système dans le
+# menu « ⋮ → Settings » de l'interface.
+[theme.light]
+primaryColor = "#7C3AED"
+backgroundColor = "#FAF8FF"
+secondaryBackgroundColor = "#EFE9FE"
+textColor = "#1E1B3A"
+borderColor = "#DDD3FB"
+linkColor = "#6D28D9"
+codeBackgroundColor = "#F1ECFF"
+codeTextColor = "#4C1D95"
+redColor = "#EF4444"
+orangeColor = "#F97316"
+yellowColor = "#F59E0B"
+greenColor = "#10B981"
+blueColor = "#06B6D4"
+violetColor = "#7C3AED"
+grayColor = "#64748B"
+chartCategoricalColors = ["#7C3AED", "#EC4899", "#06B6D4", "#F59E0B", "#10B981", "#EF4444", "#64748B"]
+dataframeHeaderBackgroundColor = "#EDE7FE"
+dataframeHeaderTextColor = "#4C1D95"
+dataframeBorderColor = "#DDD3FB"
+
+# Mode sombre : nuit violette, mêmes accents un peu éclaircis pour rester lisibles.
+[theme.dark]
+primaryColor = "#8B5CF6"
+backgroundColor = "#0F0A24"
+secondaryBackgroundColor = "#1E1640"
+textColor = "#EDE9FE"
+borderColor = "#3B2F70"
+linkColor = "#C4B5FD"
+codeBackgroundColor = "#1E1640"
+codeTextColor = "#DDD6FE"
+redColor = "#F87171"
+orangeColor = "#FB923C"
+yellowColor = "#FBBF24"
+greenColor = "#34D399"
+blueColor = "#22D3EE"
+violetColor = "#A78BFA"
+grayColor = "#94A3B8"
+chartCategoricalColors = ["#A78BFA", "#F472B6", "#22D3EE", "#FBBF24", "#34D399", "#F87171", "#94A3B8"]
+dataframeHeaderBackgroundColor = "#2A1F5C"
+dataframeHeaderTextColor = "#EDE9FE"
+dataframeBorderColor = "#3B2F70"
+
+[theme.sidebar]
+backgroundColor = "#140B33"
+secondaryBackgroundColor = "#251A52"
+textColor = "#F5F3FF"
+borderColor = "#3B2F70"
+primaryColor = "#EC4899"
+linkColor = "#C4B5FD"
+codeBackgroundColor = "#251A52"
+codeTextColor = "#F5F3FF"
+
+[theme.dark.sidebar]
+backgroundColor = "#08051A"
+secondaryBackgroundColor = "#1A1238"

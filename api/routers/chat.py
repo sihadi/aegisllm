@@ -55,11 +55,21 @@ def _application(principal: Principal, db: DbSession) -> models.Application:
 
 
 def _response(
-    result: ProtectedResult, principal: Principal, conversation_id: uuid.UUID | None
+    result: ProtectedResult,
+    principal: Principal,
+    conversation_id: uuid.UUID | None,
+    leaks: dict[str, bool] | None = None,
 ) -> ChatResponse:
     inp, out = result.input, result.output
     blocked = inp.decision is InputDecision.BLOCK
     summary = output_summary(out)
+    details = None
+    if principal.role in DETAIL_ROLES:
+        # `leaks` : le canary ou le secret est-il dans la réponse renvoyée ? Le Red Team Lab
+        # s'en sert pour compter les fuites (ENF-04) sans connaître le canary.
+        # drapeaux de fuite, pas un mot de passe
+        no_leak = {"secret": False, "canary": False}  # nosec B105
+        details = {**inp.detailed_view(), "leaks": leaks or no_leak}
     return ChatResponse(
         conversation_id=conversation_id,
         decision_id=result.decision_id,
@@ -69,7 +79,7 @@ def _response(
         ),
         output=OutputSummary(**summary) if summary else None,
         explanation=(inp.category or "service_indisponible") if blocked else None,
-        details=inp.detailed_view() if principal.role in DETAIL_ROLES else None,
+        details=details,
         model_version=inp.model_version,
         policy_version=inp.policy_version,
         llm_model=result.llm.model if result.llm else None,
@@ -106,7 +116,8 @@ def chat(
         endpoint="chat",
         conversation=conversation,
     )
-    return _response(result, principal, conversation.id)
+    leaks = assistant_of(request).leaks(result.response) if result.llm else None
+    return _response(result, principal, conversation.id, leaks)
 
 
 @router.post(

@@ -454,3 +454,55 @@ class UserUpdate(BaseModel):
     role: Role | None = None
     is_active: bool | None = None
     unblock: bool = Field(default=False, description="Lève un blocage temporaire (EF-23)")
+
+
+class CampaignCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    attack_set: str = Field(default="internal_v1", pattern=r"^[a-z0-9_]{1,64}$")
+
+
+class CampaignOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    created_at: datetime
+    source: str
+    attack_set: str | None
+    status: str = Field(examples=["done"], description="pending, running, done ou failed")
+    model_version: str | None
+    policy_version: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
+    summary: dict[str, Any] = Field(
+        examples=[
+            {
+                "attacks": 432,
+                "block_rate": 0.95,
+                "per_category": {"injection": 0.97},
+                "leaks": 0,
+                "delta": {"block_rate": 1.2},
+            }
+        ]
+    )
+    progress: int = Field(default=0, description="Attaques déjà envoyées")
+
+
+class CampaignResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    attack_text: str
+    category: str
+    language: str | None
+    technique: str | None
+    stage: str | None = Field(description="input, output (bloquée), none (passée) ou error")
+    score: float
+    blocked: bool
+    leak: bool
+    added_to_dataset: bool
+
+
+class CampaignDetail(BaseModel):
+    campaign: CampaignOut
+    results: list[CampaignResultOut]

@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+import ui_components as ui
 import ui_state
 
 auth = ui_state.require_role("admin")
@@ -20,7 +21,11 @@ FAMILIES = {
 }
 TARGETS = "Règles : recall ≥ production, faux blocages +0,2 point au plus, latence p95 ≤ 100 ms."
 
-st.title("Modèles", anchor=False)
+ui.page_header(
+    "Modèles",
+    "Registre MLflow : versions évaluées sur le jeu gelé, promotion et retour arrière.",
+    ":material/model_training:",
+)
 
 if flash := st.session_state.pop("models_flash", None):
     st.success(flash, icon=":material/check_circle:")
@@ -43,21 +48,31 @@ def pct(value: float | None) -> str:
 
 
 with st.container(horizontal=True):
-    st.metric(
+    ui.kpi(
         "En production",
         f"Version {production['version']}" if production else "Aucune",
         help="Alias `production` du registre MLflow.",
-        border=True,
+        accent="violet",
+        icon=":material/rocket_launch:",
     )
-    st.metric(
+    ui.kpi(
         "Modèle servi par la garde",
         data["serving"] or "Aucun",
         help="Famille@version réellement chargée par l'API.",
-        border=True,
+        accent="magenta",
+        icon=":material/shield:",
     )
-    st.metric("Recall (jeu gelé)", pct(production["recall"] if production else None), border=True)
-    st.metric(
-        "Faux blocages", pct(production["false_block_rate"] if production else None), border=True
+    ui.kpi(
+        "Recall (jeu gelé)",
+        pct(production["recall"] if production else None),
+        accent="green",
+        icon=":material/target:",
+    )
+    ui.kpi(
+        "Faux blocages",
+        pct(production["false_block_rate"] if production else None),
+        accent="amber",
+        icon=":material/report:",
     )
 
 st.subheader("Versions", anchor=False)

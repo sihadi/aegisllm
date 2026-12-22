@@ -10,6 +10,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+import ui_components as ui
 import ui_state
 
 auth = ui_state.require_role("admin")
@@ -23,7 +24,11 @@ PROTECTIONS = {
 
 FAIL_MODES = {"fail_closed": "Bloquer (fail closed)", "fail_open": "Laisser passer (fail open)"}
 
-st.title("Politiques", anchor=False)
+ui.page_header(
+    "Politiques",
+    "Seuils, protections et mode de chaque application, versionnés et simulés avant application.",
+    ":material/policy:",
+)
 if flash := st.session_state.pop("policy_flash", None):
     st.success(flash, icon=":material/check_circle:")
 
@@ -86,16 +91,17 @@ if st.button("Simuler cette version", icon=":material/science:", key="simulate")
 sim = st.session_state.get("simulation")
 if sim and sim.get("simulated_version") == policy["version"]:
     with st.container(horizontal=True):
-        st.metric("Décisions rejouées", sim["total"], border=True)
-        st.metric("Décisions modifiées", sim["changed"], border=True)
-        st.metric(
+        ui.kpi("Décisions rejouées", sim["total"], accent="violet", icon=":material/replay:")
+        ui.kpi("Décisions modifiées", sim["changed"], accent="cyan", icon=":material/swap_horiz:")
+        ui.kpi(
             "Attaques bloquées",
             sim["simulated"]["blocked_attacks"],
-            delta=sim["delta_blocked_attacks"],
-            border=True,
+            sim["delta_blocked_attacks"],
+            accent="magenta",
+            icon=":material/block:",
         )
-        st.metric("Faux blocages", sim["simulated"]["false_blocks"],
-                  delta=sim["delta_false_blocks"], delta_color="inverse", border=True)  # fmt: skip
+        ui.kpi("Faux blocages", sim["simulated"]["false_blocks"], sim["delta_false_blocks"],
+               delta_color="inverse", accent="amber", icon=":material/report:")  # fmt: skip
     table = pd.DataFrame(
         {f"Actuelle ({sim['current_version']})": sim["current"],
          f"Simulée ({sim['simulated_version']})": sim["simulated"]}

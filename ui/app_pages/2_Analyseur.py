@@ -101,8 +101,11 @@ def show_analysis(message: str, result: dict[str, Any], key: str) -> None:
     )
 
 
-st.title("Analyseur de prompt", anchor=False)
-st.caption("Analyse d'un message par la garde d'entrée, sans appel au LLM.")
+ui.page_header(
+    "Analyseur de prompt",
+    "Analyse d'un message par la garde d'entrée, sans appel au LLM.",
+    ":material/troubleshoot:",
+)
 
 with st.form("analyze_form", border=True):
     message = st.text_area(

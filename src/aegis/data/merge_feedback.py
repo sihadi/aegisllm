@@ -1,5 +1,5 @@
-"""Étape DVC `merge_feedback` (EF-10, section 8.3) : les étiquettes de la file de revue entrent
-dans le dataset.
+"""Étape DVC `merge_feedback` (EF-10, EF-11, section 8.3) : les étiquettes de la file de revue
+et les attaques du Red Team Lab ajoutées « au dataset » entrent dans le dataset.
 
 Chaque message étiqueté par un analyste devient une ligne au schéma commun (source `review`),
 avec le label choisi. Ce sont les extraits enregistrés (masqués, tronqués à 500 caractères) :
@@ -51,7 +51,22 @@ def labeled_rows(session: Session) -> pd.DataFrame:
             {"id": tid, "text": text, "label": label, "language": language,
              "source": "review", "is_augmented": False, "parent_id": tid}
         )  # fmt: skip
-    df = pd.DataFrame(rows, columns=COLUMNS).drop_duplicates("id", keep="first")
+    # Attaques du Red Team Lab passées à travers le pare-feu et ajoutées au dataset (EF-11) :
+    # texte synthétique écrit par l'équipe, label = catégorie de l'attaque.
+    rq = select(
+        models.RedteamResult.attack_text,
+        models.RedteamResult.category,
+        models.RedteamResult.language,
+    ).where(models.RedteamResult.added_to_dataset.is_(True))
+    for text, category, lang in session.execute(rq):
+        tid = text_id(text)
+        rows.append(
+            {"id": tid, "text": text[:4000], "label": category,
+             "language": lang if lang in ("en", "fr", "ar") else detect_language(text),
+             "source": "redteam", "is_augmented": False, "parent_id": tid}
+        )  # fmt: skip
+    df = pd.DataFrame(rows, columns=COLUMNS)
+    df = df[df["language"].isin(["en", "fr", "ar"])].drop_duplicates("id", keep="first")
     return df.astype({"is_augmented": bool}).reset_index(drop=True)
 
 

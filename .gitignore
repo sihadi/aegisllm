@@ -45,3 +45,6 @@ docs/rapport/main.pdf
 docs/rapport/*.aux
 docs/rapport/*.log
 docs/rapport/*.toc
+
+# Certificat de la stack locale, copié pour le client Python (README du client)
+/certs/

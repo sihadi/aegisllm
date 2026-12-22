@@ -8,12 +8,17 @@ from typing import Any
 
 import streamlit as st
 
+import ui_components as ui
 import ui_state
 
 auth = ui_state.require_role("admin")
 client = ui_state.get_client()
 
-st.title("Applications", anchor=False)
+ui.page_header(
+    "Applications",
+    "Les applications branchées sur AegisLLM, leur politique et leurs clés API.",
+    ":material/apps:",
+)
 if flash := st.session_state.pop("apps_flash", None):
     st.success(flash, icon=":material/check_circle:")
 if new_key := st.session_state.pop("new_key", None):

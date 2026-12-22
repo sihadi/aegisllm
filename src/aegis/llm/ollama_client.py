@@ -58,7 +58,7 @@ class OllamaClient:
         retries: int = 2,
         options: dict[str, Any] | None = None,
         backoff_s: float = 0.5,
-        keep_alive: str = "30m",
+        keep_alive: str | None = None,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
@@ -67,9 +67,11 @@ class OllamaClient:
         self.timeout_s = timeout_s
         self.retries = retries
         # Réponses courtes et stables : la latence reste sous le délai de 30 s sur CPU.
-        self.options = options or {"temperature": 0.2, "num_predict": 120}
+        self.options = options or {"temperature": 0.2, "num_predict": 40}
         self.backoff_s = backoff_s
-        # Modèle gardé en mémoire 30 min : le prompt système reste dans le cache d'Ollama.
+        # Durée de maintien en mémoire : par défaut celle du serveur (OLLAMA_KEEP_ALIVE). Envoyer
+        # une valeur ici l'écraserait à chaque appel (défaut trouvé en E11 : « 30m » annulait le
+        # réglage du conteneur, et le modèle de 2 Go devait être rechargé après chaque pause).
         self.keep_alive = keep_alive
         self._sleep = sleep
         self._http = httpx.Client(timeout=timeout_s, transport=transport)
@@ -80,8 +82,9 @@ class OllamaClient:
             "messages": messages,
             "stream": False,
             "options": self.options,
-            "keep_alive": self.keep_alive,
         }
+        if self.keep_alive is not None:
+            payload["keep_alive"] = self.keep_alive
         start = time.perf_counter()
         last_error, kind = "inconnue", "error"
         for attempt in range(1, self.retries + 2):
@@ -108,6 +111,24 @@ class OllamaClient:
         raise LLMUnavailable(
             f"Ollama injoignable après {self.retries + 1} essais ({last_error})", kind
         )
+
+    def prefill(self, messages: list[Message], timeout_s: float = 600.0) -> None:
+        """Fait lire le prompt système à Ollama, sans la limite de 30 s des appels normaux.
+
+        Sur CPU, la première lecture des ~620 tokens du prompt prend plus d'une minute ; ensuite
+        Ollama le garde en cache et un appel ne relit que le message (2 à 5 s). Avec le délai
+        normal, chaque essai était coupé avant la fin et le cache ne se remplissait jamais
+        (défaut trouvé en E11). Un seul token est généré : seul le cache compte ici."""
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "stream": False,
+            "options": {**self.options, "num_predict": 1},
+        }
+        if self.keep_alive is not None:
+            payload["keep_alive"] = self.keep_alive
+        r = self._http.post(f"{self.url}/api/chat", json=payload, timeout=timeout_s)
+        r.raise_for_status()
 
     def status(self) -> tuple[str, str | None]:
         try:

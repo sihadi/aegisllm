@@ -38,6 +38,7 @@ from api.routers import (
     models,
     monitoring,
     policies,
+    redteam,
     review,
     users,
 )
@@ -68,6 +69,7 @@ ROUTERS = (
     policies.router,
     apps.router,
     users.router,
+    redteam.router,
 )
 log = get_logger("aegis.api")
 

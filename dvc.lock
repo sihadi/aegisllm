@@ -5,25 +5,29 @@ stages:
     deps:
     - path: src/aegis/data/download.py
       hash: md5
-      md5: 4d4e1d6adf28a328eb485e8758cfd5db
-      size: 1794
+      md5: b4cb9f497a7a88e8adcfa796191569ad
+      size: 1915
     params:
       params.yaml:
         data.datasets:
           deepset:
             hf_name: deepset/prompt-injections
+            revision: 4f61ecb038e9c3fb77e21034b22511b523772cdd
             text_col: text
             label_col: label
           gandalf:
             hf_name: Lakera/gandalf_ignore_instructions
+            revision: 04737b65e90a6794ec227012e4a255a7def6344b
             text_col: text
             label_col:
           jackhhao:
             hf_name: jackhhao/jailbreak-classification
+            revision: 2f2ceeb39658696fd3f462403562b6eea5306287
             text_col: prompt
             label_col: type
           dolly:
             hf_name: databricks/databricks-dolly-15k
+            revision: bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a
             text_col: instruction
             label_col:
             max_rows: 4000
@@ -73,7 +77,7 @@ stages:
       size: 712
   split:
     cmd: python -m aegis.data.split data/interim/clean.parquet
-      data/interim/augmented.parquet
+      data/interim/augmented.parquet data/interim/feedback.parquet
     deps:
     - path: data/frozen_test.parquet
       hash: md5
@@ -87,14 +91,18 @@ stages:
       hash: md5
       md5: 9888cd0185fd766f3e705ee3250a055b
       size: 1528558
+    - path: data/interim/feedback.parquet
+      hash: md5
+      md5: 089fc1a0f585dab677c373f59c49c95c
+      size: 4780
     - path: src/aegis/data/schemas.py
       hash: md5
       md5: fb314f1f3da3b97eddabdcb255693928
       size: 1054
     - path: src/aegis/data/split.py
       hash: md5
-      md5: ccda7f88f0cd58362608b8dde36235ff
-      size: 3884
+      md5: 422c8554ccd79b7b0a364e43ed858b84
+      size: 4465
     params:
       params.yaml:
         seed: 42
@@ -103,8 +111,8 @@ stages:
     outs:
     - path: data/processed
       hash: md5
-      md5: b36f96d0fc4055d9d6c56090b9b61e94.dir
-      size: 1458746
+      md5: 7835db93a4d8e04f872265f9736a911c.dir
+      size: 1458920
       nfiles: 3
   train_v1:
     cmd: python -m aegis.models.train_v1
@@ -517,3 +525,15 @@ stages:
       hash: md5
       md5: a587dfb42461f79c9b6f373f66cec921
       size: 825
+  merge_feedback:
+    cmd: python -m aegis.data.merge_feedback
+    deps:
+    - path: src/aegis/data/merge_feedback.py
+      hash: md5
+      md5: da309a2d69619315d6e9a5fed26cfb5b
+      size: 4507
+    outs:
+    - path: data/interim/feedback.parquet
+      hash: md5
+      md5: 089fc1a0f585dab677c373f59c49c95c
+      size: 4780

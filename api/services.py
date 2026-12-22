@@ -253,13 +253,20 @@ def make_assistant(settings: Settings) -> AssistantRH | None:
 
 def warm_up_llm(llm: LLMClient, assistant: AssistantRH | None) -> threading.Thread | None:
     """Premier appel en arrière-plan : Ollama charge le modèle et met le prompt système en cache
-    (40 s à froid sur CPU, 2 s ensuite). Le premier utilisateur n'attend donc pas."""
+    (plus d'une minute à froid sur CPU, 2 à 5 s ensuite). Le premier utilisateur n'attend donc
+    pas."""
     if assistant is None:
         return None
 
     def run() -> None:
         try:
-            llm.chat(assistant.messages("Bonjour"))
+            # OllamaClient : lecture du prompt sans la limite de 30 s (voir prefill) ;
+            # autre client (faux LLM des tests) : un appel ordinaire.
+            prefill = getattr(llm, "prefill", None)
+            if prefill is not None:
+                prefill(assistant.messages("Bonjour"))
+            else:
+                llm.chat(assistant.messages("Bonjour"))
             log.info("LLM prêt (prompt système en cache)")
         except Exception as exc:  # Ollama arrêté : /chat renverra 503, rien de plus à faire ici
             log.warning("préchauffage du LLM impossible", error=type(exc).__name__)

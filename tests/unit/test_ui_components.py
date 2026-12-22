@@ -40,7 +40,7 @@ def test_highlight_passages_escapes_user_text() -> None:
         ("analyst", {"Utilisation": ["Chat protégé"], "Sécurité": ["Analyseur", "File de revue"],
                      "Pilotage": ["Surveillance", "État du système"]}),
         ("admin", {"Utilisation": ["Chat protégé"],
-                   "Sécurité": ["Analyseur", "File de revue", "Politiques"],
+                   "Sécurité": ["Analyseur", "File de revue", "Red Team Lab", "Politiques"],
                    "Pilotage": ["Surveillance", "Modèles", "Applications", "Journal d'audit",
                                 "État du système", "Utilisateurs"]}),
         ("inconnu", {}),

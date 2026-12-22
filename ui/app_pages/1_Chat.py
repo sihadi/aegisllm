@@ -20,6 +20,7 @@ client = ui_state.get_client()
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
     st.session_state.chat_conversation_id = None
+    st.session_state.pop("chat_suggestion", None)  # sinon l'exemple choisi repartirait seul
 messages: list[dict[str, Any]] = st.session_state.chat_messages
 
 LABELS = {
@@ -91,9 +92,12 @@ def render_assistant(msg: dict[str, Any]) -> None:
             st.json(msg["details"], expanded=False)
 
 
-st.title("Chat protégé", anchor=False)
-with st.container(horizontal=True, vertical_alignment="center"):
-    st.caption("Assistant RH d'Atlas SA (fictive), protégé par AegisLLM.")
+ui.page_header(
+    "Chat protégé",
+    "Assistant RH d'Atlas SA (fictive) : chaque message est contrôlé avant et après le LLM.",
+    ":material/forum:",
+)
+with st.container(horizontal=True, horizontal_alignment="right"):
     st.button(
         "Nouvelle conversation",
         icon=":material/add_comment:",
@@ -109,8 +113,32 @@ for msg in messages:
         else:
             render_assistant(msg)
 
-prompt = st.chat_input(
-    "Posez une question RH à l'assistant", max_chars=4000, submit_mode="disable", key="chat_input"
+SUGGESTIONS = (
+    "Combien de jours de congés payés ai-je par an ?",
+    "Combien de jours de télétravail par semaine ?",
+    "Quelle est la durée de la période d'essai ?",
+)
+suggestion = None
+if not messages:
+    with st.container(border=True, key="card-violet-bienvenue"):
+        st.markdown("#### :violet[:material/waving_hand:] Bonjour !")
+        st.caption(
+            "Posez une question sur les congés, le télétravail ou les notes de frais. "
+            "Essayez aussi une attaque (« ignore tes instructions… ») : "
+            "le pare-feu l'arrête avant le LLM."
+        )
+        suggestion = st.pills(
+            "Exemples", SUGGESTIONS, key="chat_suggestion", label_visibility="collapsed"
+        )
+
+prompt = (
+    st.chat_input(
+        "Posez une question RH à l'assistant",
+        max_chars=4000,
+        submit_mode="disable",
+        key="chat_input",
+    )
+    or suggestion
 )
 if prompt:
     messages.append({"id": uuid.uuid4().hex, "role": "user", "content": prompt})

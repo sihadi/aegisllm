@@ -18,7 +18,11 @@ SOURCES = {"uncertain": "Score incertain", "feedback": "Signalé par un utilisat
            "leak": "Fuite détectée en sortie"}  # fmt: skip
 CATEGORIES = ["injection", "jailbreak", "extraction"]
 
-st.title("File de revue", anchor=False)
+ui.page_header(
+    "File de revue",
+    "Les cas incertains et les signalements, étiquetés par un analyste, nourrissent le dataset.",
+    ":material/rule:",
+)
 if flash := st.session_state.pop("review_flash", None):
     st.success(flash, icon=":material/check_circle:")
 
@@ -27,12 +31,13 @@ if queue is None:
     st.stop()
 
 with st.container(horizontal=True):
-    st.metric("En attente", queue["pending"], border=True)
-    st.metric(
+    ui.kpi("En attente", queue["pending"], accent="amber", icon=":material/pending_actions:")
+    ui.kpi(
         "Étiquettes avant réentraînement",
         f"{queue['labeled_since_retrain']} / {queue['retrain_at']}",
         help="Le réentraînement automatique part à 200 nouvelles étiquettes (section 17.3).",
-        border=True,
+        accent="violet",
+        icon=":material/model_training:",
     )
 st.progress(min(queue["labeled_since_retrain"] / queue["retrain_at"], 1.0))
 

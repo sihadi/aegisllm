@@ -18,7 +18,11 @@ client = ui_state.get_client()
 WINDOWS = {"1 heure": 1, "24 heures": 24, "7 jours": 168}
 OLLAMA_LABELS = {"ok": "Disponible", "degraded": "Dégradé", "down": "Indisponible"}
 
-st.title("Surveillance", anchor=False)
+ui.page_header(
+    "Surveillance",
+    "Trafic, blocages, alertes et comportements anormaux, mis à jour toutes les 30 s.",
+    ":material/monitoring:",
+)
 with st.container(horizontal=True, vertical_alignment="center"):
     window = st.segmented_control(
         "Fenêtre", list(WINDOWS), default="24 heures", key="monitoring_window",
@@ -33,7 +37,8 @@ def hourly_chart(hourly: list[dict[str, Any]]) -> dict[str, Any]:
     df = pd.DataFrame(hourly)
     df["heure"] = pd.to_datetime(df["hour"]).dt.strftime("%d/%m %Hh")
     df = df.rename(columns={"ALLOW": "Autorisés", "SANITIZE": "Nettoyés", "BLOCK": "Bloqués"})
-    colors = {"Autorisés": "#16a34a", "Nettoyés": "#ea580c", "Bloqués": "#dc2626"}
+    colors = {"Autorisés": ui.ACCENTS["green"], "Nettoyés": ui.ACCENTS["orange"],
+              "Bloqués": ui.ACCENTS["red"]}  # fmt: skip
     return {
         "dataset": {"source": df[["heure", "Autorisés", "Nettoyés", "Bloqués"]]},
         "tooltip": {"trigger": "axis"},
@@ -61,7 +66,7 @@ def attacks_chart(attacks: dict[str, int]) -> dict[str, Any]:
         "yAxis": {"type": "value", "minInterval": 1},
         "series": [{"type": "bar", "encode": {"x": "catégorie", "y": "messages"},
                     "label": {"show": True, "position": "top", "formatter": "{@messages}"},
-                    "itemStyle": {"color": "#dc2626"}}],
+                    "itemStyle": {"color": ui.ACCENTS["magenta"], "borderRadius": [8, 8, 0, 0]}}],
     }  # fmt: skip
 
 
@@ -73,18 +78,31 @@ def dashboard() -> None:
         return
     ollama = stats["ollama"]["status"]
     with st.container(horizontal=True):
-        st.metric("Requêtes", stats["requests"], border=True)
-        st.metric("Bloquées", stats["blocked"], border=True)
-        st.metric("Nettoyées", stats["sanitized"], border=True)
+        ui.kpi("Requêtes", stats["requests"], accent="violet", icon=":material/forum:")
+        ui.kpi("Bloquées", stats["blocked"], accent="red", icon=":material/block:")
+        ui.kpi(
+            "Nettoyées", stats["sanitized"], accent="orange", icon=":material/cleaning_services:"
+        )
         p95 = stats["latency_p95_ms"]
-        latency = "—" if p95 is None else f"{p95:,.0f} ms".replace(",", "\u202f")
-        st.metric(
+        if p95 is None:
+            latency = "—"
+        elif p95 >= 1000:  # le LLM sur CPU : en secondes, plus lisible
+            latency = f"{p95 / 1000:.1f} s".replace(".", ",")
+        else:
+            latency = f"{p95:.0f} ms"
+        ui.kpi(
             "Latence p95",
             latency,
-            border=True,
             help="Durée totale du traitement (gardes et LLM) pour 95 % des requêtes.",
+            accent="cyan",
+            icon=":material/speed:",
         )
-        st.metric("État d'Ollama", OLLAMA_LABELS.get(ollama, ollama), border=True)
+        ui.kpi(
+            "État d'Ollama",
+            OLLAMA_LABELS.get(ollama, ollama),
+            accent={"ok": "green", "degraded": "orange"}.get(ollama, "red"),
+            icon=":material/smart_toy:",
+        )
 
     left, right = st.columns([3, 2], gap="large")
     with left, st.container(border=True, height="stretch"):
