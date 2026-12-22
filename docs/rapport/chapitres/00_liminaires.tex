@@ -1,0 +1,96 @@
+% ---------------------------------------------------------------------
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+
+Nous adressons nos plus vifs remerciements à notre professeure, \textbf{Madame Soukaina Gouraguine},
+pour la qualité de son enseignement, pour la richesse du cahier des charges qu'elle nous a confié et
+pour la confiance qu'elle nous a accordée dans les choix techniques. Ses exigences --- une application
+réellement déployable, des versions épinglées, une traçabilité complète de chaque décision et une
+validation à chaque étape --- nous ont obligés à travailler comme dans une équipe d'ingénierie
+professionnelle, et c'est précisément ce qui fait la valeur de ce projet.
+
+Nous remercions également l'ensemble du corps enseignant de l'EMSI et de la filière 5IAD pour les
+bases solides qu'il nous a transmises en apprentissage automatique, en traitement du langage, en
+développement logiciel, en bases de données et en sécurité, sans lesquelles un projet de cette
+ampleur n'aurait pas été envisageable.
+
+Nos remerciements vont aussi aux communautés open source de FastAPI, Pydantic, SQLAlchemy,
+scikit-learn, LightGBM, Hugging Face, ONNX Runtime, Ollama, MLflow, DVC, MinIO, PostgreSQL,
+Streamlit, Prometheus, Grafana, Evidently, Langfuse, Nginx et Docker : toute l'application repose
+sur leur travail, et leur documentation a été notre première ressource.
+
+Enfin, nous remercions nos familles et nos camarades pour leur soutien et leur patience pendant les
+longues heures de mise au point, d'entraînement de modèles et de tests qu'a demandées ce projet.
+
+\vspace{1em}
+\begin{flushright}\itshape Aya Sihadi, Mohamed Amine Lasri et Mohamed Omari Bettahi\end{flushright}
+
+% ---------------------------------------------------------------------
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+
+Les assistants fondés sur un grand modèle de langage (LLM) exécutent les instructions contenues
+dans le texte qu'ils reçoivent. Un utilisateur malveillant peut donc les manipuler par
+\emph{injection de prompt}, \emph{jailbreak} ou tentative d'\emph{extraction} du prompt système,
+des secrets ou des données personnelles. L'OWASP classe l'injection de prompt au premier rang des
+risques des applications LLM (LLM01, 2025). Ce projet, \textbf{AegisLLM}, construit un
+\emph{pare-feu} placé entre l'utilisateur et le LLM. Il protège, pour la démonstration, l'Assistant
+RH de l'entreprise fictive Atlas SA, dont le prompt système contient un code d'accès secret et un
+jeton sentinelle (\emph{canary token}).
+
+Chaque message traverse une \textbf{garde d'entrée} qui le normalise et le décode (base64,
+caractères invisibles, texte inversé), applique neuf règles explicables en anglais, français et
+darija, puis interroge un classifieur servi depuis le registre MLflow. La combinaison des scores et
+des seuils d'une \textbf{politique versionnée} donne une décision \ALLOW, \SANITIZE{} ou \BLOCK.
+Après le LLM (Ollama, \code{llama3.2:3b}, exécuté localement sur CPU), une \textbf{garde de sortie}
+bloque toute fuite du canary ou du secret et masque les données personnelles (email, téléphone,
+IBAN, CIN, noms).
+
+Le cycle de vie du modèle est industrialisé : données versionnées avec \textbf{DVC} sur un stockage
+\textbf{MinIO}, jeu de test gelé, augmentation multilingue générée localement, trois familles de
+modèles (TF-IDF et régression logistique ; embeddings MiniLM et LightGBM ; DistilBERT multilingue
+affiné, exporté en ONNX et quantifié en int8), calibration isotonique, suivi et registre
+\textbf{MLflow} avec règles de promotion et retour arrière sans redémarrage. Le modèle en production
+(v3) détecte \textbf{93,9 \%} des attaques du jeu gelé sans aucun faux blocage, avec un rappel de
+91,4 \% en français et 87,5 \% en darija.
+
+Le service est exposé par une API \textbf{FastAPI} sécurisée (JWT, rôles, clés API hachées,
+limitation de débit, audit en ajout seulement), une interface \textbf{Streamlit} adaptée à chaque
+rôle, et surveillé par \textbf{Prometheus}, \textbf{Grafana}, \textbf{Evidently} (dérive) et
+\textbf{Langfuse} (traces du LLM). Un modèle \textbf{Isolation Forest} repère les comportements
+anormaux des utilisateurs. Une file de revue humaine réinjecte les étiquettes des analystes dans
+le pipeline de données. L'ensemble, douze conteneurs derrière un proxy \textbf{Nginx} en HTTPS,
+démarre avec une seule commande \code{docker compose up} sur un ordinateur portable de 16~Go sans GPU.
+
+\textbf{Mots-clés :} sécurité des LLM, injection de prompt, pare-feu applicatif, classification de
+texte, MLOps, DVC, MLflow, FastAPI, Streamlit, Ollama, Prometheus, Grafana, Docker, OWASP.
+
+% ---------------------------------------------------------------------
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Assistants built on large language models (LLMs) follow the instructions contained in the text
+they receive, which makes them vulnerable to prompt injection, jailbreaks and extraction of their
+system prompt, secrets or personal data; OWASP ranks prompt injection as the number one risk for
+LLM applications (LLM01, 2025). \textbf{AegisLLM} is a firewall placed between users and the LLM.
+For the demonstration it protects the HR assistant of a fictitious company, Atlas SA, whose system
+prompt holds a secret access code and a canary token.
+
+Every message goes through an \textbf{input guard} (normalisation and decoding, nine explainable
+rules in English, French and Moroccan Darija, and a classifier served from the MLflow registry),
+whose scores are combined with the thresholds of a versioned \textbf{policy} into an ALLOW,
+SANITIZE or BLOCK decision. After the local LLM (Ollama, \code{llama3.2:3b}, on CPU), an
+\textbf{output guard} blocks any leak of the canary or the secret and masks personal data. The
+model life cycle is fully industrialised: versioned data with DVC on MinIO, a frozen test set,
+locally generated multilingual augmentation, three model families (TF-IDF with logistic
+regression; MiniLM embeddings with LightGBM; a fine-tuned multilingual DistilBERT exported to
+ONNX and quantised to int8), isotonic calibration, and MLflow tracking with promotion rules and
+zero-downtime rollback. The production model detects \textbf{93.9\%} of the attacks of the frozen
+test set with no false block. The service is exposed through a secured FastAPI API and a
+role-based Streamlit interface, monitored with Prometheus, Grafana, Evidently and Langfuse,
+complemented by an Isolation Forest user-behaviour model and a human review loop, and the twelve
+containers start behind an HTTPS Nginx proxy with a single \code{docker compose up} on a 16~GB
+laptop without GPU.
+
+\textbf{Keywords:} LLM security, prompt injection, application firewall, text classification,
+MLOps, DVC, MLflow, FastAPI, Streamlit, Ollama, Prometheus, Grafana, Docker, OWASP.

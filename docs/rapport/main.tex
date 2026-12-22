@@ -1,0 +1,120 @@
+% Rapport de projet AegisLLM — compilation : tectonic main.tex (ou xelatex, deux passes)
+\documentclass[11pt,a4paper,oneside]{report}
+\usepackage{aegis}
+
+% ---------- Informations du rapport (à ajuster si besoin) ----------
+\newcommand{\ecole}{École Marocaine des Sciences de l'Ingénieur}
+\newcommand{\filiere}{Filière 5IAD \textperiodcentered{} Développement et déploiement de solutions d'IA}
+\newcommand{\encadrante}{Pr.\ Soukaina Gouraguine}
+\newcommand{\annee}{2026 -- 2027}
+
+\title{AegisLLM — Rapport de projet}
+\author{Aya Sihadi, Mohamed Amine Lasri, Mohamed Omari Bettahi}
+\hypersetup{pdftitle={AegisLLM — Pare-feu pour applications LLM},pdfauthor={Aya Sihadi, Mohamed Amine Lasri, Mohamed Omari Bettahi}}
+
+\begin{document}
+
+% =====================================================================
+% Couverture
+% =====================================================================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  % fond dégradé
+  \shade[top color=aegisnight,bottom color=aegisdeep] (current page.north west) rectangle (current page.south east);
+  \shade[left color=aegisdeep,right color=aegismagenta!85!aegisdeep]
+    ($(current page.south west)+(0,0)$) rectangle ($(current page.south east)+(0,7cm)$);
+  % grille hexagonale discrète
+  \begin{scope}[shift={($(current page.north east)+(-6.5cm,-9cm)$)},opacity=0.16]
+    \foreach \i in {0,...,6}{\foreach \j in {0,...,7}{
+      \node[regular polygon,regular polygon sides=6,minimum size=1.25cm,draw=aegiscyan,thick]
+        at ({\i*1.08+mod(\j,2)*0.54},{\j*0.94}) {};}}
+  \end{scope}
+  % anneaux autour du bouclier
+  \foreach \r/\o in {2.6/0.55,3.4/0.35,4.3/0.2,5.3/0.12}
+    \draw[aegiscyan,line width=1.2pt,opacity=\o] ($(current page.north east)+(-4.6cm,-8.6cm)$) circle (\r);
+  % bouclier
+  \begin{scope}[shift={($(current page.north east)+(-4.6cm,-8.6cm)$)},scale=1.55]
+    \shade[top color=aegiscyan,bottom color=aegisviolet,draw=white,line width=2pt]
+      (0,1.25) -- (1,0.85) -- (1,0.1) .. controls (1,-0.65) and (0.55,-1.05) .. (0,-1.3)
+      .. controls (-0.55,-1.05) and (-1,-0.65) .. (-1,0.1) -- (-1,0.85) -- cycle;
+    \draw[white,line width=5pt,line cap=round,line join=round] (-0.42,0.02) -- (-0.08,-0.34) -- (0.5,0.38);
+  \end{scope}
+  % bandeau école
+  \node[anchor=north west,fill=white,rounded corners=6pt,inner sep=6pt] (logo)
+    at ($(current page.north west)+(1.8cm,-1.6cm)$) {\includegraphics[height=1.55cm]{images/logo_emsi.png}};
+  \node[anchor=west,text=white,font=\small,align=left] at ($(logo.east)+(0.4cm,0)$)
+    {\MakeUppercase{\ecole}\\[1pt]{\color{aegiscyan!60}\filiere}};
+  % titre
+  \node[anchor=west,text=aegisamber,font=\small\bfseries] at ($(current page.north west)+(1.8cm,-6.2cm)$)
+    {\addfontfeature{LetterSpace=18}RAPPORT DE PROJET};
+  \node[anchor=west,text=white,font=\fontsize{54}{54}\selectfont\bfseries] at ($(current page.north west)+(1.65cm,-7.6cm)$)
+    {Aegis\textcolor{aegismagenta}{LLM}};
+  \node[anchor=north west,text=white,text width=10.6cm,font=\Large,align=left] at ($(current page.north west)+(1.8cm,-8.8cm)$)
+    {Pare-feu intelligent pour applications à base de grands modèles de langage};
+  \node[anchor=north west,text=aegiscyan!50,text width=10.4cm,font=\normalsize,align=left] at ($(current page.north west)+(1.8cm,-10.5cm)$)
+    {Gardes d'entrée et de sortie, apprentissage automatique, MLOps de bout en bout, API sécurisée, surveillance et déploiement Docker};
+  % citation
+  \draw[aegismagenta,line width=2.5pt] ($(current page.north west)+(1.8cm,-12.7cm)$) -- ++(0,-1.5cm);
+  \node[anchor=north west,text=white,text width=11cm,font=\itshape\normalsize,align=left] at ($(current page.north west)+(2.2cm,-12.65cm)$)
+    {« Comment empêcher qu'un simple message suffise à faire fuir le prompt système, les secrets ou les données personnelles d'un assistant d'entreprise ? »};
+  % métadonnées
+  \node[anchor=north west,text=white,align=left,font=\small] at ($(current page.south west)+(1.8cm,6.4cm)$)
+    {{\color{aegisamber}\bfseries\addfontfeature{LetterSpace=10}RÉALISÉ PAR}\\[4pt]Aya Sihadi\\Mohamed Amine Lasri\\Mohamed Omari Bettahi};
+  \node[anchor=north west,text=white,align=left,font=\small] at ($(current page.south west)+(9.6cm,6.4cm)$)
+    {{\color{aegisamber}\bfseries\addfontfeature{LetterSpace=10}ENCADRÉ PAR}\\[4pt]\encadrante};
+  \node[anchor=north west,text=white,align=left,font=\small] at ($(current page.south west)+(1.8cm,3.3cm)$)
+    {{\color{aegisamber}\bfseries\addfontfeature{LetterSpace=10}ANNÉE UNIVERSITAIRE}\\[4pt]\annee};
+  \node[anchor=north west,text=white,align=left,font=\small] at ($(current page.south west)+(9.6cm,3.3cm)$)
+    {{\color{aegisamber}\bfseries\addfontfeature{LetterSpace=10}CAS D'USAGE}\\[4pt]Assistant RH d'Atlas SA (fictive)};
+\end{tikzpicture}
+\end{titlepage}
+
+% =====================================================================
+% Pages liminaires
+% =====================================================================
+\pagenumbering{roman}
+\input{chapitres/00_liminaires}
+
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{Table des matières}
+\tableofcontents
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{Liste des figures}
+\listoffigures
+\cleardoublepage
+\phantomsection
+\addcontentsline{toc}{chapter}{Liste des tableaux}
+\listoftables
+\input{chapitres/00b_glossaire}
+
+% =====================================================================
+% Corps
+% =====================================================================
+\cleardoublepage
+\pagenumbering{arabic}
+\input{chapitres/01_introduction}
+\input{chapitres/02_cahier_des_charges}
+\input{chapitres/03_architecture}
+\input{chapitres/04_stack}
+\input{chapitres/05_donnees}
+\input{chapitres/06_modeles}
+\input{chapitres/07_gardes}
+\input{chapitres/08_api}
+\input{chapitres/09_etapes}
+\input{chapitres/10_restitution}
+\input{chapitres/11_surveillance}
+\input{chapitres/12_gouvernance}
+\input{chapitres/13_difficultes}
+\input{chapitres/14_conclusion}
+
+% =====================================================================
+% Bibliographie et annexes
+% =====================================================================
+\input{chapitres/15_bibliographie}
+\appendix
+\input{chapitres/16_annexes}
+
+\end{document}

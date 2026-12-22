@@ -39,3 +39,9 @@ mlruns/
 /data/external
 !/reports/guard_latency.json
 /data/demo
+
+# Rapport LaTeX : le PDF est produit localement (tectonic), pas versionné
+docs/rapport/main.pdf
+docs/rapport/*.aux
+docs/rapport/*.log
+docs/rapport/*.toc

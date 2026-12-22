@@ -1,0 +1,79 @@
+\chapter{Difficultés rencontrées et décisions}\label{chap:difficultes}
+
+\section{Une application d'IA complète sur un ordinateur portable}
+
+Le cahier des charges impose de tout faire tourner en local, sur CPU, avec 16~Go de RAM. Sur un
+processeur à deux cœurs partagé avec un autre projet Docker, cette contrainte a pesé sur chaque
+étape :
+\begin{itemize}
+  \item une réponse du LLM prend de 8 à 40 secondes : nous avons choisi \code{llama3.2:3b},
+        raccourci le prompt, limité les réponses à 120 tokens et préchauffé le modèle au démarrage ;
+  \item le fine-tuning de v3 a pris environ une heure sur CPU ;
+  \item la mémoire libre est parfois descendue à 0,4~Go : des processus MLflow redémarraient en
+        boucle (serveur passé à un seul processus) et une construction d'image s'est figée ;
+  \item les mesures de latence varient de ±50~\% d'une série à l'autre selon la charge.
+\end{itemize}
+
+\section{Smart App Control de Windows}
+
+Ce mécanisme de sécurité bloque les fichiers compilés non signés. Il a successivement empêché
+mypy (version compilée), le hook gitleaks, les lanceurs \code{.exe} des outils (alembic, hooks
+pre-commit), spaCy, l'extension compilée de SQLAlchemy et PyTorch. Plutôt que de désactiver une
+protection du poste, nous avons contourné chaque cas : mypy et SQLAlchemy en Python pur,
+gitleaks dans Docker, outils lancés par \code{python -m}, détecteur de noms par règles en local et
+spaCy dans le conteneur. Ces choix sont documentés dans l'ADR 0001.
+
+\section{Construire les images Docker}
+
+L'image de l'API embarque plus de 140 paquets (ONNX Runtime, scikit-learn, MLflow, Evidently…).
+Sous la charge, sa construction a été très lente. Nous avons réécrit les Dockerfiles pour
+installer les paquets en une seule couche, avec un cache de construction, avant la copie du code :
+l'installation de l'interface est passée de 16~min~24~s à 8~min~51~s, et un changement de code ne
+réinstalle plus rien. Le DNS de Docker échouant par moments, les constructions sont relancées
+automatiquement jusqu'à trois fois.
+
+\section{Décisions principales}
+
+\begin{table}[H]\centering
+\caption{Décisions prises face aux difficultés}
+\begin{tabularx}{\linewidth}{p{4.8cm}L}
+\headrow \hd{Difficulté} & \hd{Décision} \\
+Licence d'ai4privacy & retiré ; données personnelles de test générées avec Faker \\
+\rowcolor{aegislight} Images MinIO officielles retirées & distribution communautaire figée par empreinte \\
+Jeu de données presque tout en anglais & augmentation locale par Ollama, avec filtres et relecture \\
+\rowcolor{aegislight} Latence de v3 sur CPU & ONNX int8, 64 tokens à l'inférence, 2 threads \\
+Promotion bloquée par le téléchargement du modèle & rechargement dans un fil séparé ; l'ancien modèle sert entre-temps \\
+\rowcolor{aegislight} Evidently incompatible avec pandas 3 & passage à Evidently 0.7.23 et correctif d'import \\
+Première latence de la garde à 122~ms & mise en cache de la liste des n-grammes : p95 31,8~ms \\
+\end{tabularx}
+\end{table}
+
+\section{Incidents instructifs}
+
+\subsection{Une mise en veille qui corrompt Git}
+Une mise en veille du PC pendant l'écriture de l'index Git a corrompu deux objets, avant tout
+commit. Les objets ont été mis de côté, l'index reconstruit et \code{git fsck} est revenu
+propre. Depuis, un processus empêche la mise en veille pendant les longues opérations.
+
+\subsection{Un pipeline qui n'avait rien relancé}
+Un premier \code{dvc repro} dans un clone neuf semblait réussir, mais n'avait rien relancé (PATH
+invalide, code 127). Les dates de modification identiques l'ont trahi : la vérification a été
+refaite correctement. Leçon : un critère d'acceptation se vérifie sur des preuves, pas sur
+l'absence d'erreur.
+
+\subsection{gitleaks a fait son travail}
+gitleaks a bloqué deux commits : il a pris de faux mots de passe de test et une valeur fictive de
+code d'accès pour de vrais secrets. Le contrôle fonctionne ; plutôt que d'exclure tout le dossier
+des tests, chaque ligne concernée est marquée une par une.
+
+\section{Limites actuelles}
+
+\begin{itemize}
+  \item La latence de la garde complète avec v3 dépasse parfois 100~ms au p95 sur ce poste
+        chargé ; la mesure finale est prévue avec Prometheus et Locust.
+  \item Le darija généré par le LLM est approximatif (mélange avec l'égyptien) ; un jeu écrit par
+        des locuteurs reste à constituer.
+  \item Les seuils de dérive et le modèle de comportement ont été réglés sur du trafic simulé.
+  \item La CI/CD n'a pas encore tourné sur GitHub, faute de dépôt distant.
+  \item Une attaque placée après les 64 premiers tokens n'est vue que par les règles.
+\end{itemize}

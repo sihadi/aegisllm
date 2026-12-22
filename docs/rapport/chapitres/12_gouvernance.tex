@@ -1,0 +1,77 @@
+\chapter{Gouvernance, confidentialité et qualité}\label{chap:gouv}
+
+\section{Gouvernance des modèles et des données}
+
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=5mm and 8mm]
+  \node[solid box=aegisdeep,text width=2.6cm] (git) {\faCodeBranch\ Git\\commit \code{26bcfc2}};
+  \node[solid box=aegiscyan,right=of git,text width=2.6cm] (dvc) {\faDatabase\ DVC\\\code{dvc.lock} (hash)};
+  \node[solid box=aegisviolet,right=of dvc,text width=2.8cm] (run) {\faFlask\ Run MLflow\\tags git\_commit,\\dvc\_data\_version, etape};
+  \node[solid box=aegisallow,right=of run,text width=2.6cm] (reg) {\faTags\ Registre\\v3@7 = production};
+  \node[solid box=aegissanitize,right=of reg,text width=2.6cm] (dec) {\faGavel\ Décision\\model\_version,\\policy\_version};
+  \draw[flow] (git) -- (dvc); \draw[flow] (dvc) -- (run); \draw[flow] (run) -- (reg); \draw[flow] (reg) -- (dec);
+  \draw[flow=aegismagenta,dashed] (dec.south) -- ++(0,-0.7) -| node[pos=0.25,below,font=\scriptsize]{de chaque décision, on remonte au code et aux données exacts du modèle} (git.south);
+\end{tikzpicture}}
+\caption{Lignage complet : d'une décision au code et aux données qui l'ont produite}
+\end{figure}
+
+Toute décision enregistrée garde la version du modèle et celle de la politique. La version du
+modèle mène à son run MLflow, qui porte le commit Git et l'empreinte des données DVC. On peut donc
+répondre, pour n'importe quel blocage : quel modèle l'a décidé, entraîné sur quelles données, avec
+quel code, sous quelle politique, et qui a promu ce modèle (journal d'audit).
+
+\section{Confidentialité et données personnelles}
+
+\begin{itemize}
+  \item \textbf{Aucune donnée réelle} : Atlas SA, ses salariés et ses secrets sont générés avec Faker.
+  \item \textbf{Minimisation} : les messages sont stockés masqués et tronqués à 500 caractères ;
+        les traces Langfuse et les logs ne contiennent ni le canary ni le secret ; les logs JSON
+        ne contiennent aucun message.
+  \item \textbf{Conservation limitée} : les décisions sont purgées après 30 jours par le worker.
+  \item \textbf{Secrets} : tous dans \code{.env} (ignoré par Git), lus en \code{SecretStr} ;
+        \code{.env.example} ne liste que les noms ; gitleaks bloque tout secret au commit.
+  \item \textbf{Licences} : ai4privacy retiré car sa licence interdit la redistribution.
+\end{itemize}
+
+\section{Qualité du code et tests}
+
+\begin{table}[H]\centering
+\caption{Organisation des tests}
+\begin{tabularx}{\linewidth}{p{3cm}p{1.6cm}L}
+\headrow \hd{Dossier} & \hd{Tests} & \hd{Ce qui est vérifié} \\
+\code{tests/unit} & ≈ 280 & règles, normalisation, canary, données personnelles, gardes, modèles, comportements, simulateur, interface \\
+\rowcolor{aegislight}\code{tests/integration} & 118 & API complète sur base SQLite créée par les vraies migrations : rôles, chat, pannes, administration, Streamlit (AppTest) \\
+\code{tests/data} & 13 & schéma, doublons, fuites entre ensembles, jeu gelé \\
+\rowcolor{aegislight}\code{tests/model} & -- & seuils ENF-01/02/03, latence par famille (marqués \code{slow}) \\
+\code{tests/llm} & 2 & Ollama réel (lancés à la main) \\
+\rowcolor{aegislight}\code{tests/security}, \code{load} & E12 & OWASP, Locust \\
+\end{tabularx}
+\end{table}
+
+\begin{resultat}[état de la qualité]
+Dernière exécution complète : \textbf{116 tests d'intégration et 295 tests unitaires et de
+données réussis, aucun échec} (hors tests lents et tests du LLM réel). Ruff et mypy : aucune
+erreur sur 95 fichiers. Couverture totale mesurée entre 84 et 88~\% (cible 70~\%), 96~\% sur les
+gardes. Chaque test porte l'identifiant de l'exigence qu'il vérifie.
+\end{resultat}
+
+\section{Décisions d'architecture (ADR)}
+
+\begin{table}[H]\centering
+\caption{Les onze décisions d'architecture}
+\begin{tabularx}{\linewidth}{>{\bfseries\color{aegisviolet}}p{1cm}p{4.4cm}L}
+\headrow \hd{ADR} & \hd{Sujet} & \hd{Décision principale} \\
+0001 & Choix de la pile & uv, hatchling, PyJWT, extras séparés, contournements Smart App Control \\
+\rowcolor{aegislight} 0002 & Données et infrastructure & ai4privacy retiré, langue par règles, MinIO communautaire figé \\
+0003 & Métriques et promotion & risque = max ; détecté ≥ 0,50, bloqué ≥ 0,80 ; jeu gelé \\
+\rowcolor{aegislight} 0004 & Gardes & noms par règles + spaCy, canary partiel, poids des règles \\
+0005 & API et sécurité & ajout seulement (ORM + triggers), tests SQLite sur vraies migrations \\
+\rowcolor{aegislight} 0006 & LLM et traces & \code{llama3.2:3b}, 120 tokens, Langfuse par API d'ingestion \\
+0007 & Interfaces & \code{app\_pages/} + \code{st.navigation}, jeton en session seulement \\
+\rowcolor{aegislight} 0008 & Modèles avancés & augmentation locale, v3 en ONNX int8 64 tokens \\
+0009 & Déploiement Docker & seul Nginx publie, installation en une couche, bootstrap de v1 \\
+\rowcolor{aegislight} 0010 & Surveillance & alertes par le worker, distances plutôt que p-valeurs \\
+0011 & Administration & simulateur sur scores enregistrés, étiquettes toujours en train \\
+\end{tabularx}
+\end{table}

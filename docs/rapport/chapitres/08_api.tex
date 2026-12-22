@@ -1,0 +1,99 @@
+\chapter{API et sécurité applicative}\label{chap:api}
+
+\section{Les routes de l'API}
+
+L'API compte une trentaine de routes sous \code{/api/v1}, documentées automatiquement dans
+Swagger avec des exemples de requête et de réponse. Chaque route déclare explicitement qui peut
+l'appeler ; un test parcourt toutes les routes et échoue si l'une d'elles n'a pas de déclaration.
+
+\begingroup\small
+\begin{longtable}{p{1.3cm}p{5.6cm}p{2.6cm}p{4.6cm}}
+\caption{Routes de l'API et rôles autorisés}\\
+\headrow \hd{Méthode} & \hd{Route} & \hd{Rôles} & \hd{Rôle de la route}\\ \endfirsthead
+\headrow \hd{Méthode} & \hd{Route} & \hd{Rôles} & \hd{Rôle de la route}\\ \endhead
+POST & \code{/auth/token} & public & connexion, JWT de 30 min \\
+GET & \code{/auth/me} & tous & identité et rôle \\
+\rowcolor{aegislight} POST & \code{/chat} & tous, clé API & chat protégé (EF-03) \\
+\rowcolor{aegislight} POST & \code{/compare} & analyst, admin & avec et sans pare-feu (EF-08) \\
+POST & \code{/analyze} & analyst, admin, clé API & analyse sans LLM (EF-07) \\
+POST & \code{/feedback} & tous & signalement d'erreur (EF-09) \\
+\rowcolor{aegislight} GET & \code{/review} & analyst, admin & file de revue (EF-10) \\
+\rowcolor{aegislight} POST & \code{/review/\{id\}} & analyst, admin & étiquette d'un message \\
+GET / POST & \code{/policies} & analyst, admin / admin & liste, création (EF-12) \\
+PUT & \code{/policies/\{id\}} & admin & nouvelle version \\
+POST & \code{/policies/\{id\}/simulate} & admin & simulateur (EF-13) \\
+POST & \code{/policies/\{id\}/apply} & admin & application à l'Assistant RH \\
+\rowcolor{aegislight} GET / POST & \code{/applications} & admin & applications protégées (EF-14) \\
+\rowcolor{aegislight} POST & \code{/applications/\{id\}/keys} & admin & nouvelle clé, affichée une fois \\
+\rowcolor{aegislight} DELETE & \code{/keys/\{id\}} & admin & révocation immédiate \\
+GET & \code{/models} & admin & versions du registre (EF-15) \\
+POST & \code{/models/\{version\}/promote} & admin & promotion selon les règles 9.3 \\
+POST & \code{/models/rollback} & admin & retour arrière \\
+\rowcolor{aegislight} GET & \code{/stats}, \code{/alerts} & analyst, admin & surveillance (EF-16) \\
+\rowcolor{aegislight} GET & \code{/users/risk} & analyst, admin & utilisateurs anormaux (EF-24) \\
+GET & \code{/audit}, \code{/audit/export} & admin & journal d'audit, CSV (EF-17) \\
+\rowcolor{aegislight} GET / POST / PATCH & \code{/users} & admin & utilisateurs (EF-19) \\
+GET & \code{/health}, \code{/health/details} & public / analyst, admin & état du système (EF-21) \\
+GET & \code{/metrics} (hors \code{/api}) & réseau interne & métriques Prometheus \\
+\end{longtable}
+\endgroup
+
+\capture{swagger.png}{Documentation Swagger générée par FastAPI (\code{/docs})}{Page /docs avec la liste des routes regroupées par tag et un exemple de requête POST /chat}
+
+\section{Authentification et rôles}
+
+\begin{explication}[comment fonctionne un JWT ?]
+Après une connexion réussie, l'API renvoie un jeton en trois parties : en-tête, contenu,
+signature. Le contenu dit qui est l'utilisateur (\code{sub}), son rôle (\code{role}), quand le
+jeton expire (\code{exp}, 30 minutes) et porte un identifiant unique (\code{jti}). La signature
+HMAC-SHA256 est calculée avec une clé secrète d'au moins 32 octets, connue du seul serveur : si
+quelqu'un modifie le rôle dans le jeton, la signature ne correspond plus et la requête est refusée
+(401). Le serveur n'accepte que l'algorithme HS256 (un jeton \code{alg: none} est refusé) et
+vérifie encore en base que le compte est actif, non bloqué, et que son rôle n'a pas changé.
+\end{explication}
+
+\begin{itemize}
+  \item \textbf{Mots de passe} hachés avec bcrypt (coût 12) ; message d'erreur générique, qu'on se
+        trompe d'identifiant ou de mot de passe.
+  \item \textbf{Trois rôles} : \code{user} (chat), \code{analyst} (analyse, revue, surveillance),
+        \code{admin} (tout). Le refus est la règle : rôle absent de la liste → 403, anonyme → 401.
+  \item \textbf{Clés API} pour les applications tierces : \code{ak\_live\_} suivi d'un secret aléatoire de 32 octets ;
+        seuls le préfixe de 8 caractères et le hachage SHA-256 sont stockés ; la clé complète
+        n'est affichée qu'une fois ; une clé révoquée est refusée dès la requête suivante.
+\end{itemize}
+
+\section{Défenses de l'API}
+
+\begin{table}[H]\centering
+\caption{Défenses de l'API face à l'OWASP API Security Top 10}
+\begin{tabularx}{\linewidth}{p{5.2cm}L}
+\headrow \hd{Risque OWASP API} & \hd{Défense dans AegisLLM} \\
+API1 -- Autorisation au niveau objet & chaque requête est liée à l'utilisateur du jeton ; une conversation n'est reprise que par son propriétaire (sinon 404) \\
+\rowcolor{aegislight} API2 -- Authentification défaillante & JWT HS256 court, bcrypt, 5 connexions / min / IP, vérification en base \\
+API3 -- Propriétés d'objet & schémas Pydantic stricts (\code{extra="forbid"}) en entrée et en sortie \\
+\rowcolor{aegislight} API4 -- Consommation de ressources & corps limité à 64 Ko avant FastAPI, longueur des messages bornée, 30 messages / min \\
+API5 -- Autorisation au niveau fonction & \code{require\_role} sur chaque route, test exhaustif rôle × route \\
+\rowcolor{aegislight} API8 -- Mauvaise configuration & aucune trace Python, en-têtes de sécurité Nginx, \code{/metrics} non exposée, CORS restreint \\
+API9 -- Inventaire & routes listées explicitement (\code{api.main.ROUTERS}), Swagger à jour \\
+\end{tabularx}
+\end{table}
+
+\section{Ce qui est enregistré}
+
+Chaque analyse crée une ligne \code{decisions} : l'extrait du message \textbf{masqué} (données
+personnelles remplacées) et \textbf{tronqué à 500 caractères}, les scores, les règles, les
+décisions d'entrée et de sortie, les versions du modèle et de la politique, l'application,
+l'utilisateur, la latence et la langue (ENF-11, ENF-12). Les lignes sont supprimées après 30
+jours. Les connexions et les actions d'administration vont dans \code{audit\_log}, avec l'état
+avant et après. Ces deux tables sont \textbf{en ajout seulement} : l'ORM refuse toute
+modification et des triggers PostgreSQL l'interdisent aussi. Les logs JSON ne contiennent jamais
+de mot de passe, de jeton ni de message.
+
+\section{Blocage des attaquants répétés}
+
+Après \textbf{5 messages bloqués en 10 minutes}, l'utilisateur est bloqué \textbf{15 minutes} :
+son jeton est refusé avec un message clair, une alerte \code{user\_blocked} est créée et l'action
+est auditée (\code{user.auto\_blocked}). Un administrateur n'est jamais bloqué
+automatiquement (sinon une attaque bien choisie couperait l'accès de ceux qui peuvent
+débloquer) et, en mode observation, rien n'étant bloqué, rien n'est compté. Un administrateur
+peut lever un blocage depuis la page Utilisateurs (EF-23).

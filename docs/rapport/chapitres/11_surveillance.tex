@@ -1,0 +1,142 @@
+\chapter{Surveillance, MLOps et boucle humaine}\label{chap:surv}
+
+\section{Surveiller le service et surveiller le modèle}
+
+\begin{explication}[deux surveillances différentes]
+\textbf{Surveiller le service}, c'est vérifier que l'application répond : latence, erreurs,
+disponibilité d'Ollama, mode dégradé. Un problème de service se voit tout de suite et a une
+cause technique. \textbf{Surveiller le modèle}, c'est vérifier qu'il reste pertinent : un modèle
+peut répondre vite et sans erreur tout en se trompant de plus en plus, parce que les messages
+reçus ne ressemblent plus à ceux de l'entraînement (nouvelle langue, nouvelle technique
+d'attaque, texte encodé). Cette \emph{dérive} est silencieuse : seule une comparaison
+statistique avec les données de référence la révèle.
+\end{explication}
+
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=6mm and 10mm]
+  \node[solid box=aegissanitize,text width=2.2cm] (api) {API\\\code{/metrics}};
+  \node[solid box=aegissanitize,below=of api,text width=2.2cm] (wk) {Worker\\:9100};
+  \node[solid box=aegiscyan,right=of api,yshift=-6mm,text width=2.2cm] (prom) {Prometheus\\toutes les 15 s};
+  \node[solid box=aegisamber,right=of prom,text width=2.2cm] (graf) {Grafana\\3 tableaux};
+  \node[box=aegisdeep,below=10mm of wk,text width=2.2cm] (pg) {PostgreSQL\\décisions};
+  \node[box=aegisviolet,right=of pg,text width=3.6cm,font=\scriptsize] (jobs) {\textbf{Tâches du worker}\\alertes (1 min)\\comportements (15 min)\\dérive Evidently (6 h)\\purge 30 jours (1 j)};
+  \node[box=aegisblock,right=of jobs,text width=2.4cm] (al) {table \code{alerts}\\+ webhook};
+  \node[box=aegisamber,right=of al,text width=2.4cm] (ui) {Page\\Surveillance};
+  \node[box=aegiscyan,below=of jobs,text width=3.6cm,font=\scriptsize] (mn) {MinIO \code{reports}\\rapports de dérive};
+  \draw[arrow] (api) -- (prom); \draw[arrow] (wk) -- (prom); \draw[arrow] (prom) -- (graf);
+  \draw[arrow] (pg) -- (jobs); \draw[arrow] (prom.south) |- node[pos=0.3,right,font=\tiny]{latence, erreurs} (jobs.north);
+  \draw[arrow] (jobs) -- (al); \draw[arrow] (al) -- (ui); \draw[arrow] (jobs) -- (mn);
+\end{tikzpicture}}
+\caption{Circuit de la surveillance : métriques, tâches du worker et alertes}
+\end{figure}
+
+\section{Métriques Prometheus}
+
+\begin{table}[H]\centering
+\caption{Principales métriques exposées (\code{src/aegis/monitoring/metrics.py})}
+\begin{tabularx}{\linewidth}{p{5.6cm}L}
+\headrow \hd{Métrique} & \hd{Signification} \\
+\code{aegis\_requests\_total} & requêtes par route (modèle de route, pas l'URL brute) et code \\
+\rowcolor{aegislight}\code{aegis\_decisions\_total} & décisions par étape, décision, catégorie et application \\
+\code{aegis\_guard\_latency\_seconds} & latence de chaque garde (histogramme, p50 / p95) \\
+\rowcolor{aegislight}\code{aegis\_llm\_latency\_seconds} & latence d'Ollama par modèle \\
+\code{aegis\_llm\_errors\_total} & erreurs du LLM (délai dépassé, erreur) \\
+\rowcolor{aegislight}\code{aegis\_degraded\_total} & passages en mode dégradé \\
+\code{aegis\_risk\_score} & distribution des scores de risque \\
+\rowcolor{aegislight}\code{aegis\_model\_info} & version du modèle en production \\
+\code{aegis\_drift\_score} & score de dérive par variable \\
+\rowcolor{aegislight}\code{aegis\_review\_queue\_size} & messages en attente de revue \\
+\code{aegis\_user\_anomaly\_score} & score d'anomalie par utilisateur \\
+\rowcolor{aegislight}\code{aegis\_user\_anomalies\_total} & utilisateurs signalés comme anormaux \\
+\code{aegis\_service\_up}, \code{aegis\_blocked\_users} & état des services, utilisateurs bloqués \\
+\end{tabularx}
+\end{table}
+
+\section{Alertes}
+
+\begin{table}[H]\centering
+\caption{Alertes évaluées par le worker}
+\begin{tabularx}{\linewidth}{p{3.2cm}L}
+\headrow \hd{Alerte} & \hd{Condition} \\
+Pic d'attaques & au moins 20 messages sur 15 min et taux de blocage plus de 3 fois supérieur à la moyenne des 7 derniers jours (plancher 2~\%) \\
+\rowcolor{aegislight} Latence & p95 de la garde d'entrée au-dessus de 100~ms (requête Prometheus) \\
+LLM indisponible & erreurs d'Ollama (requête Prometheus) ou panne constatée par l'API \\
+\rowcolor{aegislight} Mode dégradé & classifieur ou garde en panne \\
+Dérive & une variable dépasse son seuil (dédoublonnée sur 6 h) \\
+\rowcolor{aegislight} Utilisateur bloqué & 5 blocages en 10 min (EF-23) \\
+Comportement anormal & score d'anomalie ≥ seuil de la politique (EF-24) \\
+\end{tabularx}
+\end{table}
+
+Les alertes sont écrites dans la table \code{alerts}, affichées dans la page Surveillance et
+envoyées à un webhook si \code{ALERT\_WEBHOOK\_URL} est défini. Nous n'avons pas ajouté
+Alertmanager : un conteneur de plus n'apportait rien, puisque le cahier des charges demande
+d'écrire les alertes en base (ADR 0010).
+
+\section{Détection de dérive}
+
+Toutes les 6 heures, le worker compare les messages des dernières 24 heures à une référence de
+800 messages tirés du jeu de validation (non appris par le modèle). Cinq variables sont
+comparées avec \techno{Evidently} : longueur, langue, part de texte encodé, score de risque et
+embeddings légers (n-grammes de caractères hachés, centroïdes comparés par distance cosinus).
+Nous utilisons des \textbf{distances} (Wasserstein normée, Jensen-Shannon) plutôt que des
+p-valeurs : avec beaucoup de trafic, un test statistique signale le moindre écart.
+
+\begin{table}[H]\centering
+\caption{Seuils de dérive réglés sur du trafic simulé (modèle v3)}
+\begin{tabular}{lrccc}
+\headrow \hd{Variable} & \hd{Seuil} & \hd{Normal} & \hd{Attaques} & \hd{Base64} \\
+longueur & 0,25 & 0,04 -- 0,15 & 0,20 -- 0,21 & \textbf{0,25 -- 0,26} \\
+\rowcolor{aegislight} score de risque & 0,70 & 0,48 -- 0,51 & \textbf{1,03 -- 1,13} & \textbf{0,76 -- 0,81} \\
+langue & 0,20 & 0,04 -- 0,05 & 0,05 -- 0,12 & 0,09 -- 0,10 \\
+\rowcolor{aegislight} texte encodé & 0,20 & 0,00 -- 0,05 & \textbf{0,18 -- 0,21} & \textbf{0,45 -- 0,46} \\
+embeddings & 0,18 & 0,11 -- 0,12 & \textbf{0,21 -- 0,22} & \textbf{0,38 -- 0,45} \\
+\end{tabular}
+\end{table}
+
+\begin{limite}[seuils de dérive]
+Les seuils ont été réglés sur les mêmes tirages simulés que ceux du tableau : ils sont à revoir
+sur du trafic réel. Les embeddings légers voient la forme du texte, peu son sens.
+\end{limite}
+
+\section{La boucle humaine : file de revue et réentraînement}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+  \def\R{3.2}
+  \foreach \a/\n/\c/\t in {90/a/aegissanitize/{Trafic\\(chat, analyse)},
+                           30/b/aegisamber/{File de revue\\score 0,50 -- seuil\\+ signalements},
+                           -30/c/aegisviolet/{Étiquette\\de l'analyste},
+                           -90/d/aegiscyan/{\code{merge\_feedback}\\→ \code{split} (train)},
+                           -150/e/aegisallow/{Réentraînement\\\code{dvc repro}},
+                           150/f/aegisdeep/{Règles 9.3\\→ production}}
+    \node[solid box=\c,text width=2.6cm,font=\scriptsize\bfseries] (\n) at (\a:\R) {\t};
+  \foreach \x/\y in {a/b,b/c,c/d,d/e,e/f,f/a} \draw[flow=aegisink!50] (\x) to[bend left=18] (\y);
+  \node[font=\small\bfseries,text=aegisdeep,align=center] at (0,0) {Boucle\\MLOps};
+\end{tikzpicture}
+\caption{Comment la file de revue ferme la boucle MLOps}
+\end{figure}
+
+\begin{explication}[comment la file de revue ferme la boucle]
+Les messages au score incertain (entre 0,50 et le seuil de blocage) et les signalements des
+utilisateurs entrent dans la file de revue. Un analyste tranche : attaque (avec sa catégorie),
+légitime, ou passer. L'étape DVC \code{merge\_feedback} exporte ces étiquettes dans
+\code{data/interim/feedback.parquet} ; \code{split} les place toujours dans le jeu
+d'entraînement (jamais dans le jeu gelé, qui doit rester identique) et les fait primer sur un
+doublon des datasets publics. Après 200 nouvelles étiquettes, la page invite à réentraîner :
+\code{dvc repro} produit un nouveau modèle, enregistré en \code{staging}, qui ne passe en
+production que s'il respecte les règles de promotion. Les erreurs d'hier deviennent les exemples
+d'entraînement de demain, sans qu'un humain perde la main sur ce qui part en production.
+\end{explication}
+
+\section{Le simulateur de politique}
+
+Avant d'appliquer un nouveau seuil, l'administrateur le simule sur les décisions des 7 derniers
+jours. Le simulateur ne relit pas les messages (on ne les garde pas en entier) : il
+\textbf{rejoue les scores enregistrés} avec la nouvelle politique, en appelant exactement les
+mêmes fonctions que la garde en production. Le résultat simulé est donc celui qu'on obtiendra en
+appliquant la politique --- c'est un critère d'acceptation de E10, vérifié par un test. Les
+messages étiquetés dans la file de revue servent de vérité terrain pour compter les attaques
+bloquées et les faux blocages. Un changement du décodage automatique ou de l'analyse de
+conversation ne peut pas être rejoué ; l'interface le signale (ADR 0011).

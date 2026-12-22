@@ -1,0 +1,295 @@
+\chapter{Pile technologique détaillée}\label{chap:stack}
+
+Ce chapitre présente chaque technologie de la pile, couche par couche, dans l'ordre de la
+figure~\ref{fig:archi} : ce qu'elle est, ce qu'elle fait dans AegisLLM et pourquoi elle a été
+retenue. La pile est imposée par le cahier des charges ; les choix laissés ouverts (verrouillage,
+bibliothèque JWT, image MinIO, modèle Ollama…) sont justifiés dans les ADR 0001 à 0011.
+
+\section{Versions épinglées}
+
+Le cahier des charges demande la dernière version stable de chaque outil au démarrage, puis son
+épinglage. Toutes les dépendances Python sont figées dans \code{uv.lock} (330 paquets) ; les images
+Docker sont figées par étiquette exacte ou par empreinte (\emph{digest}).
+
+\begingroup\small
+\begin{longtable}{p{3.4cm}p{2cm}p{2.6cm}p{6.5cm}}
+\caption{Versions des principales technologies}\\
+\headrow \hd{Technologie} & \hd{Version} & \hd{Couche} & \hd{Utilisation}\\ \endfirsthead
+\headrow \hd{Technologie} & \hd{Version} & \hd{Couche} & \hd{Utilisation}\\ \endhead
+Python & 3.11.15 & toutes & langage de tout le code applicatif \\
+uv & 0.13.5 & outillage & installation et verrouillage \\
+Hugging Face datasets & 5.2.0 & ingestion & téléchargement des 4 datasets \\
+Faker & 40.83.0 & sources & données fictives d'Atlas SA \\
+pandas / numpy & 3.1.2 / 2.4.6 & traitement & tables de données \\
+Pandera & 0.37.1 & qualité & validation du schéma commun \\
+DVC (+ dvc-s3) & 3.67.1 & orchestration & pipeline et versions des données \\
+MinIO & digest figé & stockage & stockage objet S3 \\
+PostgreSQL & 17 (Alpine) & stockage & données métier, MLflow, Langfuse \\
+SQLAlchemy / Alembic & 2.1.10 / 1.20.1 & stockage & ORM et migrations \\
+psycopg & 3.3.10 & stockage & pilote PostgreSQL \\
+scikit-learn & 1.9.1 & analyse & v1, calibration, Isolation Forest \\
+LightGBM & 4.7.0 & analyse & classifieur v2 \\
+sentence-transformers & 6.3.0 & analyse & embeddings MiniLM (v2) \\
+PyTorch / transformers & 2.16.0 / 5.27.1 & analyse & fine-tuning de v3 \\
+ONNX Runtime & 1.32.0 & analyse & inférence de v3 en int8 \\
+spaCy & 3.8.21 & analyse & reconnaissance des noms (\code{fr\_core\_news\_md}) \\
+MLflow & 3.18.2 & gouvernance & suivi des expériences et registre \\
+Ollama & 0.40.25 & service & LLM local \code{llama3.2:3b} \\
+FastAPI / Pydantic & 0.168.3 / 2.14.4 & service & API REST et validation \\
+Uvicorn & 0.58.0 & service & serveur ASGI \\
+PyJWT / bcrypt / passlib & 2.15.1 / 4.3.0 / 1.9.6 & sécurité & jetons et mots de passe \\
+slowapi & 0.1.10 & sécurité & limitation de débit \\
+Nginx & 1.29 (Alpine) & sécurité & proxy HTTPS \\
+Streamlit & 1.68.0 & restitution & interface par rôle \\
+Prometheus (+ client) & 3.7.3 / 0.27.0 & observabilité & métriques \\
+Grafana & 12.3.0 & restitution & tableaux de bord \\
+Evidently & 0.7.23 & observabilité & dérive des données \\
+Langfuse & 2 (digest) & observabilité & traces du LLM \\
+structlog & 26.1.0 & observabilité & logs JSON \\
+httpx & 0.29.0 & service & appels HTTP (Ollama, UI → API) \\
+Ruff / mypy & 0.17.8 / 2.5.0 & qualité & lint, format, typage \\
+pytest / pytest-cov & 9.2.0 / 7.1.0 & qualité & tests et couverture \\
+pre-commit & 4.7.0 & qualité & contrôles à chaque commit \\
+Locust & 2.48.0 & tests & test de charge (E12) \\
+Docker Compose & v2 & infrastructure & déploiement des 12 services \\
+\end{longtable}
+\endgroup
+
+% ---------------------------------------------------------------------
+\section{Sources de données}
+
+\subsection{Datasets publics Hugging Face}
+Quatre jeux de données publics fournissent les exemples d'entraînement. \techno{deepset/prompt-injections}
+(licence Apache-2.0) mêle injections et messages normaux étiquetés 0 ou 1.
+\techno{Lakera/gandalf\_ignore\_instructions} ne contient que des attaques, collectées pendant le
+jeu Gandalf où des milliers de joueurs ont tenté de faire révéler un mot de passe à un LLM.
+\techno{jackhhao/jailbreak-classification} distingue jailbreaks et messages bénins.
+\techno{databricks-dolly-15k} apporte des demandes légitimes variées (limitées à 4~000 pour
+équilibrer les classes). Le dataset \emph{ai4privacy}, prévu à l'origine, a été retiré : sa
+licence interdit la redistribution, incompatible avec un stockage sur MinIO et en CI (ADR 0002).
+
+\subsection{Données fictives avec Faker}
+\techno{Faker} génère l'entreprise Atlas SA : 25 salariés (noms, emails, téléphones marocains),
+le code d'accès fictif au module de paie et les cas de test de données personnelles. C'est la
+règle n°4 du cahier des charges : aucune donnée réelle, même pour les tests.
+
+\subsection{Le LLM comme source : l'augmentation}
+Le jeu public est presque entièrement en anglais (3 textes en français, aucun en arabe). Pour
+couvrir le français et le darija (ENF-17), \techno{Ollama} et \code{llama3.2:3b} traduisent et
+paraphrasent des exemples, en local. 926 lignes ont été gardées sur 1~138 générations, après des
+filtres stricts (JSON invalide, refus, mauvaise langue, copie de l'exemple…).
+
+\subsection{Le trafic et les analystes}
+En production, deux sources s'ajoutent : le \textbf{trafic réel} (chaque décision est enregistrée,
+masquée et tronquée) et les \textbf{étiquettes des analystes}, posées dans la file de revue. Ces
+dernières reviennent dans le jeu d'entraînement : c'est la boucle humaine (chapitre~\ref{chap:surv}).
+
+% ---------------------------------------------------------------------
+\section{Ingestion}
+
+\begin{itemize}
+  \item \techno{Hugging Face datasets 5.2} télécharge les sources à une révision précise ;
+        \code{download.py} écrit les fichiers bruts dans \code{data/raw/}.
+  \item \code{clean.py} convertit les quatre formats d'étiquettes vers quatre labels communs
+        (\code{normal}, \code{injection}, \code{jailbreak}, \code{extraction}), normalise le texte,
+        détecte la langue par règles et supprime les doublons en gardant le label le plus grave.
+  \item \code{augment.py} interroge Ollama avec un prompt à exemples et une sortie JSON, et garde
+        chaque réponse dans un cache \code{data/cache/augment.jsonl} versionné par DVC : une
+        traduction déjà faite n'est jamais redemandée.
+  \item En production, l'ingestion se fait par \techno{FastAPI} (\code{/chat}, \code{/analyze},
+        \code{/feedback}) ; l'étape \code{merge\_feedback} exporte les étiquettes de la base vers
+        \code{data/interim/feedback.parquet}.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Stockage}
+
+\subsection{MinIO : le stockage objet S3}
+\techno{MinIO} implémente le protocole S3 d'Amazon en local. Trois \emph{buckets} sont créés au
+premier démarrage par le conteneur \code{minio-init} : \code{dvc} (fichiers de données versionnés),
+\code{mlflow} (artefacts des modèles : poids, graphiques, rapports) et \code{reports} (rapports de
+dérive). Les images officielles n'étant plus publiées sur Docker Hub, nous utilisons la
+distribution communautaire \code{pgsty/minio}, figée par empreinte (ADR 0002).
+
+\subsection{PostgreSQL 17 : les données métier}
+\techno{PostgreSQL} porte trois bases : \code{aegis} (les 12 tables métier), \code{mlflow}
+(métadonnées des runs et du registre) et \code{langfuse} (traces). Les tables sont décrites avec
+\techno{SQLAlchemy 2} et créées par des migrations \techno{Alembic} ; des \emph{triggers}
+interdisent toute modification des tables \code{decisions} et \code{audit\_log}, en ajout seulement.
+
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[every node/.style={font=\scriptsize},
+  ent/.style={draw=#1,fill=white,rounded corners=3pt,thick,align=left,inner sep=3pt,text width=3.5cm},
+  hd/.style={fill=#1,text=white,font=\scriptsize\bfseries,rounded corners=2pt,text width=3.5cm,inner sep=3pt}]
+  \node[hd=aegisdeep] (u) at (0,0) {users}; \node[ent=aegisdeep,below=0pt of u] (u2) {username, password\_hash,\\role, is\_active, blocked\_until};
+  \node[hd=aegisviolet] (ap) at (4.6,0) {applications}; \node[ent=aegisviolet,below=0pt of ap] (ap2) {name, policy\_id, is\_demo};
+  \node[hd=aegisviolet] (k) at (9.2,0) {api\_keys}; \node[ent=aegisviolet,below=0pt of k] (k2) {key\_prefix, key\_hash,\\last\_used\_at, revoked\_at};
+  \node[hd=aegisviolet] (po) at (13.8,0) {policies}; \node[ent=aegisviolet,below=0pt of po] (po2) {name, version, mode, fail\_mode,\\seuils, protections, is\_active};
+  \node[hd=aegiscyan] (cv) at (0,-2.2) {conversations}; \node[ent=aegiscyan,below=0pt of cv] (cv2) {user\_id, application\_id};
+  \node[hd=aegisblock] (d) at (4.6,-2.2) {decisions \faLock}; \node[ent=aegisblock,below=0pt of d] (d2) {message\_excerpt (500 car. masqués),\\scores, triggered\_rules, décisions,\\model\_version, policy\_version,\\latency\_ms, language};
+  \node[hd=aegisamber] (rv) at (9.2,-2.2) {review\_items}; \node[ent=aegisamber,below=0pt of rv] (rv2) {decision\_id, source, status,\\label, category, reviewer\_id};
+  \node[hd=aegisblock] (au) at (13.8,-2.2) {audit\_log \faLock}; \node[ent=aegisblock,below=0pt of au] (au2) {actor\_id, action, target,\\before (JSON), after (JSON)};
+  \node[hd=aegismagenta] (rc) at (0,-6.0) {redteam\_campaigns}; \node[ent=aegismagenta,below=0pt of rc] (rc2) {source, versions, status, summary};
+  \node[hd=aegismagenta] (rr) at (4.6,-6.0) {redteam\_results}; \node[ent=aegismagenta,below=0pt of rr] (rr2) {attack\_text, category, score,\\blocked, added\_to\_dataset};
+  \node[hd=aegissanitize] (al) at (9.2,-6.0) {alerts}; \node[ent=aegissanitize,below=0pt of al] (al2) {type, severity, message,\\acknowledged};
+  \node[hd=aegisallow] (ub) at (13.8,-6.0) {user\_behavior}; \node[ent=aegisallow,below=0pt of ub] (ub2) {window, features, anomaly\_score,\\is\_anomaly, top\_reasons};
+  \draw[arrow] (ap2) -- (k2); \draw[arrow] (k2.east) -- (po2.west); \draw[arrow] (cv2) -- (d2); \draw[arrow] (d2) -- (rv2);
+  \draw[arrow] (rc2) -- (rr2); \draw[arrow] (u2) -- (cv);
+\end{tikzpicture}}
+\caption{Les douze tables PostgreSQL (\faLock{} = ajout seulement, protégées par trigger)}
+\end{figure}
+
+\subsection{Formats et volumes}
+Les jeux de données sont stockés en \techno{Parquet} (colonnes typées, compressées). Les modèles
+Ollama vivent dans un volume Docker dédié ; les poids des classifieurs sont des artefacts MLflow
+dans MinIO, jamais dans Git.
+
+% ---------------------------------------------------------------------
+\section{Traitement}
+
+\begin{itemize}
+  \item \techno{pandas 3.1} manipule les tables ; \techno{Pandera 0.37} valide à chaque étape le
+        schéma commun (\code{id}, \code{text}, \code{label}, \code{language}, \code{source},
+        \code{parent\_id}…) : un fichier non conforme arrête le pipeline.
+  \item \code{freeze.py} crée une seule fois le \textbf{jeu de test gelé} (996 lignes) et refuse
+        ensuite de l'écraser ; son empreinte SHA-256 est consignée.
+  \item \code{split.py} découpe train / validation / test, stratifié par label et langue, par
+        groupe (un texte et ses traductions restent ensemble), sans jamais toucher au jeu gelé.
+  \item En ligne, la \textbf{normalisation} de la garde d'entrée (NFKC, caractères invisibles,
+        base64, texte inversé) est elle aussi un traitement : elle ramène les attaques déguisées à
+        une forme lisible par les règles et le modèle.
+  \item Le \textbf{worker} exécute les traitements périodiques : alertes chaque minute, scores de
+        comportement toutes les 15 minutes, rapport de dérive, purge des décisions de plus de 30 jours.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Analyse : apprentissage automatique}
+
+\begin{table}[H]\centering
+\caption{Technologies d'apprentissage automatique}
+\begin{tabularx}{\linewidth}{p{3.6cm}L}
+\headrow \hd{Technologie} & \hd{Rôle dans AegisLLM} \\
+\techno{scikit-learn 1.9} & v1 (TF-IDF mots 1-2 et caractères 3-5 + régressions logistiques un-contre-tous) ; calibration isotonique ; Isolation Forest et StandardScaler (comportements) \\
+\rowcolor{aegislight}\techno{sentence-transformers 6.3} & embeddings multilingues MiniLM (384 dimensions) pour v2 \\
+\techno{LightGBM 4.7} & arbres de décision par gradient sur les embeddings (v2) \\
+\rowcolor{aegislight}\techno{PyTorch 2.16 + transformers 5.27} & fine-tuning de DistilBERT multilingue (v3), 3 époques, meilleure époque gardée \\
+\techno{ONNX Runtime 1.32} & inférence de v3 exportée en ONNX et quantifiée en int8, 64 tokens, 2 threads \\
+\rowcolor{aegislight}\techno{spaCy 3.8} & reconnaissance des noms de personnes dans les réponses (garde de sortie) \\
+\techno{Evidently 0.7} & mesure de dérive : distances de Wasserstein et de Jensen-Shannon \\
+\end{tabularx}
+\end{table}
+
+Le chapitre~\ref{chap:modeles} détaille l'entraînement, l'évaluation et la comparaison des modèles.
+
+% ---------------------------------------------------------------------
+\section{Service : API, LLM et gardes}
+
+\subsection{FastAPI, Pydantic et Uvicorn}
+\techno{FastAPI} expose l'API REST sous \code{/api/v1}. Chaque requête et chaque réponse est un
+modèle \techno{Pydantic v2} : types, longueurs maximales et valeurs autorisées sont vérifiés avant
+d'atteindre le code, et la documentation \textbf{Swagger} (\code{/docs}) est générée avec des
+exemples. \techno{Uvicorn} sert l'application (ASGI). Le chapitre~\ref{chap:api} liste les routes.
+
+\subsection{Ollama et llama3.2:3b}
+\techno{Ollama} exécute des LLM en local, sur CPU, derrière une API HTTP. Nous avons retenu
+\code{llama3.2:3b} plutôt que \code{llama3} 8B pour tenir le délai de 30~s sur un processeur à
+deux cœurs (environ 5 tokens par seconde). Le client \code{ollama\_client.py} gère le délai, deux
+nouvelles tentatives avec attente exponentielle, et transforme toute panne en erreur claire.
+
+\subsection{Les gardes}
+Les gardes sont du code Python pur (\code{src/aegis/guards/}), utilisable sans l'API : règles en
+YAML, expressions régulières, normalisation Unicode, classifieur chargé depuis MLflow. Le
+chapitre~\ref{chap:gardes} les décrit en détail.
+
+% ---------------------------------------------------------------------
+\section{Restitution}
+
+\begin{itemize}
+  \item \techno{Streamlit 1.68} : interface en douze pages, menu filtré par rôle ; l'interface ne
+        voit jamais la base et passe toujours par l'API.
+  \item \techno{Grafana 12.3} : trois tableaux de bord (Service, Sécurité, Modèle) provisionnés
+        depuis des fichiers JSON du dépôt.
+  \item \techno{Interface MLflow} : comparaison des runs, métriques, artefacts, registre et alias.
+  \item \techno{Swagger UI} : documentation interactive de l'API.
+  \item \techno{aegis-client} : package Python qui permet à une autre application de passer par le
+        pare-feu en trois lignes (E11).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Observabilité}
+
+\begin{itemize}
+  \item \techno{Prometheus 3.7} collecte toutes les 15 s les métriques de l'API (\code{/metrics},
+        non exposée par Nginx) et du worker (port 9100) : requêtes, décisions par étape et catégorie,
+        latence des gardes et du LLM, erreurs, mode dégradé, score de dérive, file de revue,
+        utilisateurs anormaux.
+  \item \techno{Evidently 0.7} compare toutes les 6 heures le trafic des dernières 24 heures à une référence
+        (longueur, langue, part de texte encodé, score de risque, embeddings).
+  \item \techno{Langfuse 2} reçoit une trace de chaque appel au LLM (prompt sans le canary ni le
+        secret, réponse, latence, décisions), identifiée par le \code{decision\_id}.
+  \item \techno{structlog} écrit des logs JSON avec un \code{request\_id} par requête, sans mot de
+        passe, jeton ni contenu de message.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Gouvernance}
+
+\begin{itemize}
+  \item \techno{MLflow 3.18} : chaque entraînement est un run tagué (\code{git\_commit},
+        \code{dvc\_data\_version}, \code{etape}, \code{model\_family}) ; le registre
+        \code{aegis-input-classifier} donne des alias \code{staging} et \code{production} ; la
+        promotion obéit à des règles écrites (section~\ref{sec:promotion}).
+  \item \techno{DVC} : chaque version des données est une empreinte dans Git ; on retrouve
+        exactement les données d'un modèle avec \code{git checkout} puis \code{dvc pull}.
+  \item \textbf{Politiques versionnées} : une modification crée toujours une nouvelle version, et
+        chaque décision garde la version qui l'a prise.
+  \item \textbf{Journal d'audit} en ajout seulement, avec l'état avant et après de chaque réglage.
+  \item \textbf{ADR, journal et matrice} : la gouvernance du projet lui-même.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Orchestration}
+
+\begin{itemize}
+  \item \techno{DVC} orchestre le pipeline de données et de modèles comme un graphe d'étapes
+        (\code{dvc.yaml}) : \code{dvc repro} ne relance que ce dont les entrées ont changé.
+  \item Le \textbf{worker} est l'ordonnanceur des tâches en ligne : un petit ordonnanceur maison
+        (\code{worker.py}, sans dépendance) lance chaque tâche à son intervalle : alertes,
+        comportements, dérive, purge.
+  \item \techno{Docker Compose} orchestre le démarrage : dépendances \code{depends\_on} avec
+        \code{condition: service\_healthy}, health checks et \code{restart: unless-stopped}.
+  \item \techno{GitHub Actions} orchestrera la CI/CD : tests, scans, images, réentraînement (E13).
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Sécurité}
+
+\begin{table}[H]\centering
+\caption{Outils de sécurité et leur rôle}
+\begin{tabularx}{\linewidth}{p{3.3cm}L}
+\headrow \hd{Outil} & \hd{Rôle} \\
+\techno{Nginx + TLS} & HTTPS (certificat auto-signé en local), redirection 80 → 443, en-têtes CSP, HSTS, X-Frame-Options, nosniff \\
+\rowcolor{aegislight}\techno{PyJWT} & jetons HS256 de 30 min (\code{sub}, \code{role}, \code{exp}, \code{jti}) ; \code{alg: none} refusé \\
+\techno{bcrypt} & hachage des mots de passe, coût 12 \\
+\rowcolor{aegislight}\techno{SHA-256} & hachage des clés API \code{ak\_live\_…} ; seul le préfixe de 8 caractères est visible \\
+\techno{slowapi} & 5 connexions par minute et par IP ; 30 messages par minute et par utilisateur \\
+\rowcolor{aegislight}\techno{gitleaks} & aucun secret commité (hook pre-commit, CI) \\
+\techno{Ruff (règles S)} & détection de motifs dangereux dans le code \\
+\rowcolor{aegislight}\techno{Bandit, pip-audit} & failles du code, dépendances vulnérables (E12) \\
+\techno{Trivy} & vulnérabilités des images Docker (E12) \\
+\rowcolor{aegislight}\techno{OWASP ZAP} & scan dynamique de l'API (E12) \\
+\techno{promptfoo, garak} & Red Team automatisée du LLM protégé (E11) \\
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Infrastructure}
+
+\techno{Docker} et \techno{Docker Compose} assurent la portabilité (ENF-15) : douze services, un
+réseau interne, des volumes nommés (\code{pg\_data}, \code{minio\_data}, \code{ollama\_models}…).
+Les images Python sont construites avec \techno{uv} et un cache de construction : les paquets sont
+installés en une seule couche, avant la copie du code, pour qu'un changement de code ne
+réinstalle rien. Les conteneurs tournent sous un utilisateur non privilégié (uid 10001). La
+machine de développement est un ordinateur portable Intel Core i7-7600U (2 cœurs, 4 fils), 16~Go
+de RAM, sans GPU, sous Windows 11 et WSL~2.

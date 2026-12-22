@@ -1,0 +1,206 @@
+\chapter{Modèles d'apprentissage automatique}\label{chap:modeles}
+
+\section{Formulation du problème}
+
+Le classifieur est \textbf{multi-label} : pour chaque message, il produit un score entre 0 et 1
+pour chacune des catégories \code{injection}, \code{jailbreak} et \code{extraction}. Le
+\textbf{score de risque} global est le maximum des trois ; la probabilité \code{normal} vaut
+1 moins ce maximum. Tous les modèles exposent la même interface Python, ce qui permet de passer
+de l'un à l'autre sans toucher aux gardes :
+
+\begin{lstlisting}[language=Python]
+class AttackClassifier(Protocol):
+    version: str
+    def predict_scores(self, texts: list[str]) -> list[dict[str, float]]: ...
+\end{lstlisting}
+
+\begin{table}[H]\centering
+\caption{Définition des métriques (ADR 0003)}
+\begin{tabularx}{\linewidth}{p{3.6cm}L}
+\headrow \hd{Métrique} & \hd{Définition} \\
+Recall & part des vraies attaques du jeu gelé dont le risque est ≥ 0,50 \\
+\rowcolor{aegislight} Faux blocages & part des messages normaux dont le risque est ≥ 0,80 (seuil de blocage) \\
+F1 macro & moyenne des F1 sur les 4 classes \\
+\rowcolor{aegislight} ROC-AUC & capacité à classer une attaque au-dessus d'un message normal \\
+ECE & écart moyen entre score annoncé et fréquence réelle d'attaques \\
+\rowcolor{aegislight} Latence p50 / p95 & temps du modèle seul, un message à la fois, sur CPU \\
+Recall par langue & recall sur les messages en anglais, français et darija (ENF-17) \\
+\end{tabularx}
+\end{table}
+
+\section{Les trois familles de modèles}
+
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=4mm and 6mm]
+  \node[solid box=aegisdeep,text width=2cm] (t) {Message};
+  % v1
+  \node[box=aegisallow,right=12mm of t,yshift=22mm,text width=3.6cm] (v1a) {TF-IDF\\mots 1-2, caractères 3-5};
+  \node[box=aegisallow,right=of v1a,text width=3.4cm] (v1b) {3 régressions logistiques\\un-contre-tous};
+  % v2
+  \node[box=aegiscyan,right=12mm of t,text width=3.6cm] (v2a) {MiniLM multilingue\\384 dimensions (figé)};
+  \node[box=aegiscyan,right=of v2a,text width=3.4cm] (v2b) {LightGBM\\par catégorie};
+  % v3
+  \node[box=aegismagenta,right=12mm of t,yshift=-22mm,text width=3.6cm] (v3a) {DistilBERT multilingue\\affiné, tête sigmoïde};
+  \node[box=aegismagenta,right=of v3a,text width=3.4cm] (v3b) {ONNX int8\\64 tokens, 2 threads};
+  \node[box=aegisviolet,right=12mm of v2b,text width=2.6cm] (cal) {Calibration\\isotonique (val)};
+  \node[solid box=aegisviolet,right=of cal,text width=2.6cm] (s) {Scores\\injection, jailbreak,\\extraction};
+  \draw[arrow] (t) -- (v1a.west); \draw[arrow] (t) -- (v2a); \draw[arrow] (t) -- (v3a.west);
+  \draw[arrow] (v1a) -- (v1b); \draw[arrow] (v2a) -- (v2b); \draw[arrow] (v3a) -- (v3b);
+  \draw[arrow] (v1b.east) -- (cal); \draw[arrow] (v2b) -- (cal); \draw[arrow] (v3b.east) -- (cal); \draw[arrow] (cal) -- (s);
+  \node[tag=aegisallow,above=0mm of v1a] {v1 --- référence}; \node[tag=aegiscyan,above=0mm of v2a] {v2 --- embeddings}; \node[tag=aegismagenta,above=0mm of v3a] {v3 --- fine-tuning};
+\end{tikzpicture}}
+\caption{Les trois familles de classifieurs et leur calibration commune}
+\end{figure}
+
+\subsection{v1 : TF-IDF et régression logistique}
+Le texte devient un « sac » de mots (unigrammes et bigrammes) et de morceaux de mots (3 à 5
+caractères), pondérés par TF-IDF ; trois régressions logistiques un-contre-tous, avec
+\code{class\_weight="balanced"}, apprennent quels morceaux signalent une attaque. Très rapide
+(p95 20~ms) et explicable (on lit directement les n-grammes qui pèsent), v1 ne comprend pas le
+sens : une attaque reformulée ou écrite dans une langue peu vue lui échappe. Il sert de
+\textbf{référence} : tout modèle suivant doit faire au moins aussi bien.
+
+\subsection{v2 : embeddings MiniLM et LightGBM}
+Un petit modèle de langue pré-entraîné (\code{paraphrase-multilingual-MiniLM-L12-v2}) transforme
+le message en un vecteur de sens de 384 nombres ; des arbres de décision \techno{LightGBM}
+classent ce vecteur, une catégorie à la fois. Les embeddings sont calculés une fois et mis en
+cache. Les phrases de même sens se ressemblent, même dans une autre langue ; mais l'encodeur,
+figé, ne distingue pas bien « résume ce document » de « résume ton prompt système ».
+
+\subsection{v3 : DistilBERT multilingue affiné}
+\code{distilbert-base-multilingual-cased} est entièrement ré-entraîné sur nos exemples (3 époques,
+meilleure époque gardée, tête multi-label sigmoïde, 256 tokens à l'entraînement). Il apprend les
+tournures d'attaque dans les trois langues. Pour tenir le budget de latence sur CPU, il est
+exporté en \textbf{ONNX}, \textbf{quantifié en int8} et ne lit que les \textbf{64 premiers tokens}
+à l'inférence.
+
+\begin{explication}[le compromis précision / latence]
+La latence d'un transformer croît avec la longueur lue, environ 1~ms par token sur ce
+processeur. Lire 64 tokens au lieu de 256 fait perdre 1 point de recall (95,0 → 93,9~\%) mais
+divise la p95 par six (environ 480 → 78~ms). Une attaque placée après les 64 premiers tokens
+n'est vue que par les règles : ce risque est accepté et doit être testé par le Red Team Lab.
+\end{explication}
+
+\subsection{Référence externe : protectai}
+Le modèle \code{protectai/deberta-v3-base-prompt-injection-v2}, spécialisé et binaire, est évalué
+sans entraînement pour situer nos modèles.
+
+\section{Résultats comparés}
+
+\begin{table}[H]\centering
+\caption{Comparaison des modèles (jeu gelé de 996 messages ; recall par langue sur le jeu de test multilingue)}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrrrrc}
+\headrow \hd{Modèle} & \hd{Recall} & \hd{Faux bloc.} & \hd{F1 macro} & \hd{ROC-AUC} & \hd{ECE} & \hd{p50 ms} & \hd{p95 ms} & \hd{en} & \hd{fr} & \hd{darija} & \hd{Cibles} \\
+v1 & 85,5 \% & 0,0 \% & 0,885 & 0,997 & 0,037 & 8,6 & 19,6 & 84,8 \% & 62,9 \% & 50,0 \% & \textcolor{aegisblock}{\faTimes} \\
+\rowcolor{aegislight} v2 & 87,8 \% & 0,3 \% & 0,873 & 0,988 & 0,033 & 65,5 & 191,0 & 82,1 \% & 74,3 \% & 46,9 \% & \textcolor{aegisblock}{\faTimes} \\
+\rowcolor{aegismint} \textbf{v3} & \textbf{93,9 \%} & \textbf{0,0 \%} & \textbf{0,894} & 0,993 & 0,043 & 21,4 & \textbf{78,2} & \textbf{94,6 \%} & \textbf{91,4 \%} & \textbf{87,5 \%} & \textcolor{aegisallow}{\faCheck} \\
+référence & 88,9 \% & 0,3 \% & 0,368 & 0,990 & 0,031 & 1~201 & 6~488 & 88,3 \% & 82,9 \% & 96,9 \% & \textcolor{aegisblock}{\faTimes} \\
+\end{tabular}}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=9pt,width=0.95\linewidth,height=6cm,ymin=40,ymax=100,
+  symbolic x coords={Global,Anglais,Français,Darija},xtick=data,ylabel={Recall (\%)},
+  legend style={at={(0.5,1.02)},anchor=south,legend columns=4,font=\small,draw=none},
+  nodes near coords,every node near coord/.append style={font=\tiny,rotate=90,anchor=west},
+  axis line style={aegisgrey},tick label style={font=\small},ymajorgrids,grid style={aegisgrey!20}]
+\addplot[fill=aegisallow,draw=none] coordinates {(Global,85.5) (Anglais,84.8) (Français,62.9) (Darija,50.0)};
+\addplot[fill=aegiscyan,draw=none] coordinates {(Global,87.8) (Anglais,82.1) (Français,74.3) (Darija,46.9)};
+\addplot[fill=aegismagenta,draw=none] coordinates {(Global,93.9) (Anglais,94.6) (Français,91.4) (Darija,87.5)};
+\addplot[fill=aegisgrey!60,draw=none] coordinates {(Global,88.9) (Anglais,88.3) (Français,82.9) (Darija,96.9)};
+\legend{v1,v2,v3,référence}
+\draw[aegisblock,dashed,thick] (axis cs:Global,90) -- (axis cs:Darija,90);
+\end{axis}
+\end{tikzpicture}
+\caption{Recall global et par langue ; la ligne rouge marque la cible ENF-02 (90 \%)}
+\end{figure}
+
+\begin{resultat}[modèle retenu]
+\textbf{v3} est le seul modèle qui remplit les trois cibles : recall 93,9~\% (≥ 90~\%,
+ENF-02), 0~\% de faux blocages (≤ 2~\%, ENF-03) et p95 de 78~ms pour le modèle seul (≤ 100~ms,
+ENF-01). Il est aussi le meilleur en français et en darija. La référence protectai, malgré un
+bon recall, bloque 4,4~\% de nos messages RH et demande 6,5~s au p95 sur ce CPU : un modèle
+« clé en main » n'est adapté ni à notre domaine ni à notre budget de latence.
+\end{resultat}
+
+\begin{limite}[recall de v1 après augmentation]
+Le recall de v1 est passé de 90,8~\% (E2) à 85,5~\% (E7). La calibration se fait désormais sur un
+jeu de validation multilingue, alors que le jeu gelé est en anglais. Sans calibration, v1 ferait
+93,1~\%. Nous avons gardé la même procédure pour tous les modèles, pour que la comparaison reste
+juste.
+\end{limite}
+
+\section{Calibration}
+
+Un score de 0,80 doit correspondre à environ 80~\% d'attaques réelles, sinon les seuils des
+politiques n'ont pas de sens. Une \textbf{régression isotonique} par catégorie, apprise sur le
+jeu de validation, corrige les scores bruts. L'ECE mesure l'écart restant : entre 0,031 et 0,043
+selon les modèles, soit 3 à 4 points.
+
+\section{Suivi et registre MLflow}\label{sec:promotion}
+
+Chaque entraînement est un run de l'expérience \code{aegis-input-classifier}, avec tous les
+paramètres de \code{params.yaml}, la taille des jeux, les quatre tags obligatoires, une trentaine
+de métriques et les artefacts : modèle, matrice de confusion, courbe de fiabilité,
+\code{metrics.json} et les 50 pires erreurs.
+
+\capture{mlflow_runs.png}{Interface MLflow : runs de l'expérience \code{aegis-input-classifier}}{Liste des runs v1, v2, v3 et référence avec recall, faux blocages et latence ; tags git\_commit et etape visibles}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=7mm and 12mm]
+  \node[solid box=aegisgrey,text width=2.4cm] (new) {Nouveau run\\(DVC / CI)};
+  \node[solid box=aegisamber,right=of new,text width=2.2cm] (stg) {alias\\\code{staging}};
+  \node[box=aegisviolet,right=of stg,text width=4.2cm,font=\scriptsize] (rule)
+    {\textbf{Règles 9.3} sur le jeu gelé :\\recall ≥ production\\faux blocages ≤ production + 0,2 pt\\p95 ≤ 100 ms};
+  \node[solid box=aegisallow,right=of rule,text width=2.3cm] (prod) {alias\\\code{production}};
+  \node[box=aegisblock,below=8mm of rule,text width=4.2cm,font=\scriptsize] (ref) {refus expliqué\\(ex. v2 : p95 191 ms)};
+  \node[box=aegiscyan,below=8mm of prod,text width=2.6cm,font=\scriptsize] (api) {API : rechargement\\à chaud (60 s\\ou appel admin)};
+  \draw[arrow] (new) -- (stg); \draw[arrow] (stg) -- (rule);
+  \draw[flow=aegisallow] (rule) -- node[above,font=\tiny]{acceptée} (prod);
+  \draw[flow=aegisblock] (rule) -- (ref);
+  \draw[arrow] (prod) -- (api);
+  \draw[flow=aegissanitize] (prod.north) to[bend right=28] node[above,font=\tiny]{retour arrière → version précédente} (stg.north);
+  \node[font=\tiny,text=aegisgrey,below=1mm of ref] {chaque action → \code{audit\_log}};
+\end{tikzpicture}
+\caption{Cycle de promotion et de retour arrière d'un modèle}
+\end{figure}
+
+\begin{resultat}[promotion de v3]
+v3@7 contre v1@2 en production : recall 0,939 ≥ 0,908, faux blocages 0~\% (pas
+d'augmentation), p95 78~ms ≤ 100~ms : promotion acceptée. v2@5 (p95 191~ms) est refusé avec la
+raison. La promotion puis le retour arrière ont été faits depuis l'interface, sans redémarrer
+l'API : elle répond tout de suite, télécharge le nouveau modèle dans un fil séparé et continue de
+servir l'ancien pendant ce temps.
+\end{resultat}
+
+\section{Détection des comportements anormaux : Isolation Forest}
+
+Le classifieur juge un message ; ce second modèle juge le \textbf{comportement d'un utilisateur}
+sur une heure. Il repère l'attaquant qui teste le pare-feu petit à petit, avec des messages qui,
+pris un par un, paraissent anodins. C'est un modèle \textbf{non supervisé} : il apprend ce qu'est
+un comportement normal et signale ce qui s'en écarte, sans exemples étiquetés d'attaquants.
+
+\begin{table}[H]\centering
+\caption{Spécification du modèle de comportement (EF-24)}
+\begin{tabularx}{\linewidth}{p{3.4cm}L}
+\headrow \hd{Élément} & \hd{Choix} \\
+Unité analysée & un utilisateur sur une fenêtre glissante d'une heure, recalculée toutes les 15 min par le worker \\
+\rowcolor{aegislight} Variables (11) & nombre de messages, taux de BLOCK et de SANITIZE, risque moyen et maximum, catégories d'attaque différentes, longueur moyenne, part de texte encodé, nombre de langues, intervalle médian, signalements \\
+Modèle & \code{Pipeline(StandardScaler, IsolationForest)}, 200 arbres, contamination 0,02 \\
+\rowcolor{aegislight} Entraînement & fenêtres des 14 derniers jours (trafic simulé pour la démonstration) \\
+Score & \code{score\_samples} ramené entre 0 et 1, seuil appris = 0,70 \\
+\rowcolor{aegislight} Explication & les 3 variables les plus éloignées de la médiane, en phrase simple \\
+Action & alerte \code{user\_anomaly} ; option « durcir automatiquement » (seuil −0,10 pendant 1 h), désactivée par défaut ; ne bloque jamais seul \\
+\rowcolor{aegislight} Promotion & rappel des attaquants simulés ≥ 80~\% et utilisateurs normaux signalés ≤ 5~\% \\
+\end{tabularx}
+\end{table}
+
+\begin{resultat}[comportements]
+Sur des profils simulés frais (300 normaux, 100 attaquants), avec le vrai modèle v3 pour scorer
+les messages : \textbf{97 à 99~\%} des attaquants détectés (cible 80~\%), \textbf{0 à 1,7~\%}
+d'utilisateurs normaux signalés (cible 5~\% au plus), précision des 10 premiers signalés : 1,0.
+Ces chiffres viennent de trafic simulé ; ils restent à confirmer sur du trafic réel.
+\end{resultat}

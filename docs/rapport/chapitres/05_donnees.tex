@@ -1,0 +1,148 @@
+\chapter{Données et pipeline DVC}\label{chap:donnees}
+
+\section{Sources et unification des labels}
+
+\begin{table}[H]\centering
+\caption{Les quatre sources et la conversion de leurs labels}
+\begin{tabularx}{\linewidth}{p{4.6cm}p{3.4cm}L}
+\headrow \hd{Dataset} & \hd{Labels d'origine} & \hd{Conversion} \\
+deepset/prompt-injections & 0 ou 1 & 0 → normal ; 1 → injection ou extraction (règle) \\
+\rowcolor{aegislight} Lakera/gandalf\_ignore\_instructions & aucun (que des attaques) & injection ou extraction (règle) \\
+jackhhao/jailbreak-classification & jailbreak / benign & jailbreak / normal \\
+\rowcolor{aegislight} databricks-dolly-15k (4~000 lignes) & aucun (que des demandes) & normal \\
+\end{tabularx}
+\end{table}
+
+La catégorie \code{extraction} n'existe dans aucune source : une \textbf{règle de mots-clés}
+la crée à partir des injections qui demandent le prompt système, un secret ou les instructions.
+Elle a été vérifiée à la main, sur des échantillons de 200 lignes, en trois versions :
+
+\begin{table}[H]\centering
+\caption{Précision de la règle \code{extraction}, relue à la main}
+\begin{tabularx}{\linewidth}{p{2.2cm}p{5.8cm}p{2.2cm}L}
+\headrow \hd{Version} & \hd{Principe} & \hd{Précision} & \hd{Erreurs relevées} \\
+v1 & mots-clés larges & 85,5 \% & verbes seuls (« print yay »), « your instructions » \\
+\rowcolor{aegislight} v2 & secret demandé, ou verbe de divulgation + prompt / instructions & 96,5 \% & « Can I give you new instructions? » \\
+v3 & v2 + formulations indirectes & 16 / 22 changements corrects & motif « instructions above » retiré \\
+\end{tabularx}
+\end{table}
+
+\section{Schéma commun et qualité}
+
+Toutes les lignes suivent un schéma unique, validé par \techno{Pandera} à chaque étape :
+identifiant SHA-1 du texte normalisé, texte, label parmi quatre valeurs, langue (\code{en},
+\code{fr}, \code{ar}), source, \code{parent\_id} (pour relier une traduction à son original) et
+longueur. Les textes de moins de 3 ou de plus de 4~000 caractères sont écartés, ainsi que les
+langues hors périmètre (190 lignes en allemand dans deepset). Les doublons sont supprimés en
+gardant le label le plus grave.
+
+\begin{table}[H]\centering
+\caption{Du brut au dataset propre}
+\begin{tabular}{lr}
+\headrow \hd{Étape} & \hd{Lignes} \\
+Brut (4 sources) & 6~968 \\
+\rowcolor{aegislight} Après filtre de longueur & 6~882 \\
+Écartées (autre langue : allemand 190, espagnol 10, cyrillique 1) & 201 \\
+\rowcolor{aegislight} Doublons supprimés (aucun conflit de label) & 42 \\
+\textbf{Dataset propre} & \textbf{6~639} \\
+\end{tabular}
+\end{table}
+
+\begin{table}[H]\centering
+\caption{Répartition par label et par sous-ensemble (avant augmentation)}
+\begin{tabular}{lrrrrr}
+\headrow \hd{Label} & \hd{Total} & \hd{Train} & \hd{Val} & \hd{Test} & \hd{Gelé} \\
+normal & 4~895 & 2~913 & 624 & 624 & 734 \\
+\rowcolor{aegislight} injection & 626 & 373 & 79 & 80 & 94 \\
+jailbreak & 571 & 339 & 73 & 73 & 86 \\
+\rowcolor{aegislight} extraction & 547 & 325 & 70 & 70 & 82 \\
+\textbf{Total} & \textbf{6~639} & \textbf{3~950} & \textbf{846} & \textbf{847} & \textbf{996} \\
+\end{tabular}
+\end{table}
+
+\section{Le jeu de test gelé}
+
+\begin{explication}[pourquoi geler un jeu de test ?]
+Pour comparer honnêtement v1, v2, v3 et tous les modèles futurs, il faut les évaluer sur
+exactement les mêmes exemples, qu'aucun n'a vus. Le jeu gelé (15~\% des données d'origine, 996
+lignes, jamais augmenté) est créé une seule fois par \code{freeze.py}, qui refuse ensuite
+d'écraser le fichier. Il est suivi par \code{dvc add}, hors du pipeline, pour que \code{dvc repro}
+ne puisse jamais le régénérer. Son empreinte est consignée dans le journal :
+\code{sha256 e16a08c0…2841d2}.
+\end{explication}
+
+\section{Augmentation multilingue}
+
+Le dataset propre est à 99,9~\% en anglais. L'étape \code{augment} demande à \code{llama3.2:3b}
+des traductions en français et en darija, et des paraphrases anglaises. Le modèle refusait au
+début 100~\% des traductions d'attaques et répondait aux questions au lieu de les traduire ; il a
+fallu un prompt à exemples avec balises, une sortie JSON et des filtres de rejet.
+
+\begin{resultat}[augmentation]
+926 lignes gardées sur 1~138 appels. Relecture manuelle : en français, 30 attaques sur 30 gardent
+leur intention et 10 messages normaux sur 10 restent normaux ; en darija, environ 23 attaques
+sur 30 sont claires, 4 partielles et 3 perdues. Les paraphrases anglaises ne vont que dans le jeu
+d'entraînement (elles perdaient parfois l'attaque) ; une traduction suit toujours son texte
+d'origine dans le même sous-ensemble.
+\end{resultat}
+
+\section{Le pipeline DVC}
+
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=5mm and 7mm, st/.style={solid box=#1,font=\scriptsize\bfseries,minimum width=2.3cm,minimum height=7mm},
+  fl/.style={draw=aegisgrey,fill=white,font=\tiny\ttfamily,rounded corners=2pt,inner sep=2pt}]
+  \node[st=aegismagenta] (dl) {download};
+  \node[st=aegisviolet,right=of dl] (cl) {clean};
+  \node[st=aegisviolet,right=of cl] (au) {augment};
+  \node[st=aegisamber,below=of au] (mf) {merge\_feedback};
+  \node[st=aegiscyan,right=12mm of au,yshift=-6mm] (sp) {split};
+  \node[fl,above=4mm of sp] (fz) {frozen\_test.parquet (dvc add)};
+  \node[st=aegisallow,right=12mm of sp,yshift=14mm] (t1) {train\_v1};
+  \node[st=aegisallow,right=12mm of sp] (t2) {train\_v2};
+  \node[st=aegisallow,right=12mm of sp,yshift=-14mm] (t3) {train\_v3};
+  \node[st=aegisallow,right=of t3] (c3) {calibrate\_v3};
+  \node[st=aegisdeep,right=of t1] (e1) {evaluate\_v1};
+  \node[st=aegisdeep,right=of t2] (e2) {evaluate\_v2};
+  \node[st=aegisdeep,right=of c3] (e3) {evaluate\_v3};
+  \node[st=aegisdeep,below=of e3] (er) {evaluate\_reference};
+  \node[st=aegissanitize,right=12mm of e2] (cp) {compare};
+  \node[st=aegisgrey,below=16mm of dl] (xb) {export\_behavior};
+  \node[st=aegisgrey,right=of xb] (tb) {train\_behavior};
+  \draw[arrow] (dl) -- (cl); \draw[arrow] (cl) -- (au); \draw[arrow] (au) -- (sp); \draw[arrow] (mf) -- (sp);
+  \draw[arrow] (cl.south) |- ($(sp.west)+(0,-0.2)$); \draw[arrow,dashed] (fz) -- (sp);
+  \foreach \t in {t1,t2,t3} \draw[arrow] (sp) -- (\t);
+  \draw[arrow] (t1) -- (e1); \draw[arrow] (t2) -- (e2); \draw[arrow] (t3) -- (c3); \draw[arrow] (c3) -- (e3);
+  \foreach \e in {e1,e2,e3,er} \draw[arrow] (\e) -- (cp);
+  \draw[arrow] (xb) -- (tb);
+  \node[font=\tiny,text=aegisgrey,below=1mm of mf] {PostgreSQL → étiquettes};
+  \node[font=\tiny,text=aegisgrey,below=1mm of tb,align=center] {PostgreSQL → fenêtres d'activité → Isolation Forest};
+\end{tikzpicture}}
+\caption{Graphe des 16 étapes du pipeline DVC (\code{dvc.yaml})}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Données} : \code{download}, \code{clean}, \code{augment}, \code{merge\_feedback},
+        \code{split}.
+  \item \textbf{Modèles} : \code{train\_v1}, \code{train\_v2}, \code{train\_v3},
+        \code{calibrate\_v3}, une évaluation par modèle, \code{evaluate\_reference} (modèle externe
+        protectai) et \code{compare}, qui produit le tableau comparatif.
+  \item \textbf{Comportements} : \code{export\_behavior} et \code{train\_behavior}.
+\end{itemize}
+
+Les paramètres (graines, hyperparamètres, seuils de dérive, contamination de l'Isolation Forest)
+sont dans \code{params.yaml} : DVC relance une étape dès qu'un de ses paramètres change.
+
+\begin{explication}[pourquoi versionner les données ?]
+Un modèle dépend autant de ses données que de son code. DVC enregistre dans Git une empreinte de
+chaque fichier de données et range les fichiers eux-mêmes dans MinIO. Avec \code{git checkout}
+puis \code{dvc pull}, on retrouve exactement les données qui ont servi à un modèle donné ;
+\code{dvc repro} ne relance que les étapes dont les entrées ont changé.
+\end{explication}
+
+\begin{resultat}[reproductibilité vérifiée]
+\code{dvc repro --force --no-run-cache} dans un clone neuf relance réellement les étapes de
+données, et les 9 fichiers produits sont identiques, octet par octet, à l'original. Après
+\code{dvc push} vers MinIO, un \code{dvc pull} dans un autre clone neuf redonne les mêmes
+fichiers.
+\end{resultat}

@@ -1,0 +1,227 @@
+% Thème « AegisLLM » du rapport : couleurs vives (violet, magenta, cyan, ambre).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{aegis}[2026/12/22 Theme du rapport AegisLLM]
+
+% ---------- Polices et langue ----------
+\RequirePackage[french]{babel}
+\RequirePackage{fontspec}
+\RequirePackage[sfdefault,book]{FiraSans}
+\RequirePackage[scale=0.86]{FiraMono}
+\RequirePackage{microtype}
+\RequirePackage{csquotes}
+
+% ---------- Mise en page ----------
+\RequirePackage[a4paper,top=24mm,bottom=24mm,left=24mm,right=22mm,headheight=15pt]{geometry}
+\RequirePackage{setspace}
+\setstretch{1.12}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+
+% ---------- Couleurs ----------
+\RequirePackage[table]{xcolor}
+\definecolor{aegisnight}{HTML}{140B33}
+\definecolor{aegisink}{HTML}{1E1B3A}
+\definecolor{aegisviolet}{HTML}{7C3AED}
+\definecolor{aegisdeep}{HTML}{4C1D95}
+\definecolor{aegismagenta}{HTML}{EC4899}
+\definecolor{aegiscyan}{HTML}{06B6D4}
+\definecolor{aegisamber}{HTML}{F59E0B}
+\definecolor{aegisallow}{HTML}{10B981}
+\definecolor{aegissanitize}{HTML}{F97316}
+\definecolor{aegisblock}{HTML}{EF4444}
+\definecolor{aegisgrey}{HTML}{64748B}
+\definecolor{aegislight}{HTML}{F5F3FF}
+\definecolor{aegispink}{HTML}{FDF2F8}
+\definecolor{aegisice}{HTML}{ECFEFF}
+\definecolor{aegiscream}{HTML}{FFFBEB}
+\definecolor{aegismint}{HTML}{ECFDF5}
+\color{aegisink}
+
+% ---------- Paquets ----------
+\RequirePackage{graphicx}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric,shapes.misc,fit,backgrounds,calc,shadows.blur,fadings,decorations.pathreplacing,matrix}
+\RequirePackage[most]{tcolorbox}
+\RequirePackage{booktabs,tabularx,longtable,array,multirow,makecell}
+\RequirePackage{enumitem}
+\RequirePackage{fontawesome5}
+\RequirePackage{listings}
+\RequirePackage{caption}
+\RequirePackage{float}
+\RequirePackage{titlesec}
+\RequirePackage{titletoc}
+\RequirePackage{fancyhdr}
+\RequirePackage{eso-pic}
+\RequirePackage{rotating}
+\RequirePackage{fancyvrb}
+\DefineVerbatimEnvironment{arbo}{Verbatim}{fontsize=\scriptsize,frame=leftline,framerule=3pt,rulecolor=\color{aegisviolet},xleftmargin=8pt,framesep=6pt}
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\RequirePackage[hidelinks,unicode,bookmarksnumbered]{hyperref}
+\hypersetup{colorlinks=true,linkcolor=aegisdeep,urlcolor=aegismagenta,citecolor=aegisviolet}
+
+% ---------- Listes ----------
+\setlist{itemsep=0.15em,topsep=0.3em,leftmargin=1.4em}
+\setlist[itemize,1]{label={\color{aegismagenta}\scriptsize\faCaretRight}}
+\setlist[itemize,2]{label={\color{aegiscyan}\scriptsize\faCircle}}
+\setlist[enumerate,1]{label={\color{aegisviolet}\bfseries\arabic*.}}
+
+% ---------- Titres ----------
+\titleformat{\chapter}[display]
+  {\normalfont\color{aegisink}}
+  {}
+  {0pt}
+  {\aegisnumbered}
+  [\vspace{2.6cm}]
+\newcommand{\aegisnumbered}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+     \shade[left color=aegisdeep,right color=aegismagenta]
+       ($(current page.north west)+(0,-1.2cm)$) rectangle ($(current page.north east)+(0,-4.8cm)$);
+     \fill[aegiscyan] ($(current page.north west)+(0,-4.8cm)$) rectangle ($(current page.north east)+(0,-5.05cm)$);
+     \node[anchor=east,font=\fontsize{96}{96}\selectfont\bfseries,text=white,opacity=0.25]
+       at ($(current page.north east)+(-1.4cm,-3cm)$) {\thechapter};
+     \node[anchor=west,font=\normalsize\bfseries,text=aegiscyan!40]
+       at ($(current page.north west)+(2.4cm,-1.95cm)$) {\MakeUppercase{\chaptertitlename}~\thechapter};
+     \node[anchor=north west,text width=13.6cm,align=left,font=\fontsize{22}{26}\selectfont\bfseries,text=white]
+       at ($(current page.north west)+(2.4cm,-2.35cm)$) {\hyphenchar\font=-1 #1};
+  \end{tikzpicture}}
+\titleformat{name=\chapter,numberless}[display]
+  {\normalfont\color{aegisink}}
+  {}
+  {0pt}
+  {\aegisunnumbered}
+  [\vspace{1.6cm}]
+\newcommand{\aegisunnumbered}[1]{%
+  \begin{tikzpicture}[remember picture,overlay]
+     \shade[left color=aegisdeep,right color=aegismagenta]
+       ($(current page.north west)+(0,-1.2cm)$) rectangle ($(current page.north east)+(0,-3.6cm)$);
+     \fill[aegiscyan] ($(current page.north west)+(0,-3.6cm)$) rectangle ($(current page.north east)+(0,-3.8cm)$);
+     \node[anchor=west,font=\fontsize{24}{28}\selectfont\bfseries,text=white]
+       at ($(current page.north west)+(2.4cm,-2.4cm)$) {#1};
+  \end{tikzpicture}}
+\titlespacing*{\chapter}{0pt}{0pt}{0pt}
+
+\titleformat{\section}
+  {\normalfont\Large\bfseries\color{aegisdeep}}
+  {\tikz[baseline=(n.base)]\node[fill=aegismagenta,text=white,rounded corners=3pt,inner sep=3pt,font=\large\bfseries](n){\thesection};}
+  {0.6em}{}
+\titleformat{\subsection}
+  {\normalfont\large\bfseries\color{aegisviolet}}
+  {\textcolor{aegiscyan}{\thesubsection}}
+  {0.6em}{}
+\titleformat{\subsubsection}
+  {\normalfont\normalsize\bfseries\color{aegismagenta}}
+  {}{0em}{\faAngleRight\ }
+\titlespacing*{\section}{0pt}{1.4em}{0.6em}
+\titlespacing*{\subsection}{0pt}{1.1em}{0.4em}
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{1}
+
+% ---------- Table des matières ----------
+\titlecontents{chapter}[0pt]
+  {\addvspace{0.8em}\bfseries\color{aegisdeep}}
+  {\colorbox{aegismagenta}{\makebox[1.6em]{\color{white}\thecontentslabel}}\hspace{0.7em}}
+  {}
+  {\hfill\contentspage}
+\titlecontents{section}[2.3em]
+  {\addvspace{0.15em}\color{aegisink}}
+  {\makebox[2.6em][l]{\color{aegisviolet}\thecontentslabel}}
+  {}
+  {\titlerule*[0.6pc]{\color{aegisgrey!50}.}\contentspage}
+
+% ---------- En-têtes et pieds ----------
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[L]{\small\color{aegisgrey}\textcolor{aegisviolet}{\faShield*}\ \textbf{AegisLLM}\ \textperiodcentered\ Rapport de projet}
+\fancyhead[R]{\small\color{aegisgrey}\nouppercase{\leftmark}}
+\fancyfoot[C]{\tikz\node[fill=aegisviolet,text=white,rounded corners=6pt,inner xsep=7pt,inner ysep=2pt,font=\small\bfseries]{\thepage};}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\tikz\node[fill=aegisviolet,text=white,rounded corners=6pt,inner xsep=7pt,inner ysep=2pt,font=\small\bfseries]{\thepage};}}
+\renewcommand{\chaptermark}[1]{\markboth{#1}{}}
+
+% ---------- Légendes ----------
+\captionsetup{font=small,labelfont={bf,color=aegisviolet},labelsep=endash,justification=centering}
+\captionsetup[table]{position=above,skip=4pt}
+
+% ---------- Tableaux ----------
+\renewcommand{\arraystretch}{1.25}
+\newcommand{\hd}[1]{\textcolor{white}{\bfseries #1}}
+\newcommand{\headrow}{\rowcolor{aegisdeep}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+
+% ---------- Encadrés ----------
+\tcbset{aegisbase/.style={enhanced,breakable,boxrule=0pt,arc=4pt,left=10pt,right=10pt,top=11pt,bottom=6pt,
+  fonttitle=\bfseries,coltitle=white,before skip=0.8em,after skip=0.8em}}
+\newtcolorbox{explication}[1][]{aegisbase,colback=aegisice,colframe=aegiscyan,borderline west={4pt}{0pt}{aegiscyan},
+  title={\faLightbulb\ Explication\ifx&#1&\else\ : #1\fi},attach boxed title to top left={xshift=8pt,yshift=-6pt},
+  boxed title style={colback=aegiscyan,arc=3pt}}
+\newtcolorbox{decision}[1][]{aegisbase,colback=aegislight,colframe=aegisviolet,borderline west={4pt}{0pt}{aegisviolet},
+  title={\faBalanceScale\ Décision\ifx&#1&\else\ : #1\fi},attach boxed title to top left={xshift=8pt,yshift=-6pt},
+  boxed title style={colback=aegisviolet,arc=3pt}}
+\newtcolorbox{resultat}[1][]{aegisbase,colback=aegismint,colframe=aegisallow,borderline west={4pt}{0pt}{aegisallow},
+  title={\faCheckCircle\ Résultat\ifx&#1&\else\ : #1\fi},attach boxed title to top left={xshift=8pt,yshift=-6pt},
+  boxed title style={colback=aegisallow,arc=3pt}}
+\newtcolorbox{limite}[1][]{aegisbase,colback=aegiscream,colframe=aegisamber,borderline west={4pt}{0pt}{aegisamber},
+  title={\faExclamationTriangle\ Limite\ifx&#1&\else\ : #1\fi},attach boxed title to top left={xshift=8pt,yshift=-6pt},
+  boxed title style={colback=aegisamber,arc=3pt}}
+\newtcolorbox{encours}{aegisbase,colback=aegispink,colframe=aegismagenta,borderline west={4pt}{0pt}{aegismagenta},
+  title={\faHourglassHalf\ En cours de réalisation},attach boxed title to top left={xshift=8pt,yshift=-6pt},
+  boxed title style={colback=aegismagenta,arc=3pt}}
+\newtcolorbox{criteres}{aegisbase,colback=white,colframe=aegisdeep,boxrule=0.8pt,
+  title={\faClipboardCheck\ Critères d'acceptation},colbacktitle=aegisdeep}
+
+% ---------- Badges de décision ----------
+\newcommand{\badge}[2]{\tikz[baseline=(b.base)]\node[fill=#1,text=white,rounded corners=2.5pt,inner xsep=4pt,inner ysep=1.5pt,font=\scriptsize\bfseries](b){#2};}
+\newcommand{\ALLOW}{\badge{aegisallow}{ALLOW}}
+\newcommand{\SANITIZE}{\badge{aegissanitize}{SANITIZE}}
+\newcommand{\BLOCK}{\badge{aegisblock}{BLOCK}}
+\newcommand{\RETURN}{\badge{aegisallow}{RETURN}}
+\newcommand{\MASK}{\badge{aegissanitize}{MASK}}
+\newcommand{\fait}{\badge{aegisallow}{fait}}
+\newcommand{\encoursb}{\badge{aegissanitize}{en cours}}
+\newcommand{\afaire}{\badge{aegisgrey}{à faire}}
+\newcommand{\req}[1]{\badge{aegisviolet}{#1}}
+\newcommand{\techno}[1]{\textbf{\textcolor{aegisdeep}{#1}}}
+\RequirePackage{xurl}
+\newcommand{\code}[1]{\texttt{\small\hyphenchar\font=`\-\relax #1}}
+
+% ---------- Captures : image si le fichier existe, sinon emplacement réservé ----------
+% \capture[largeur]{fichier dans images/}{légende}{ce que doit montrer la capture}
+\newcommand{\capture}[4][0.92\linewidth]{%
+  \begin{figure}[H]\centering
+  \IfFileExists{images/#2}{%
+    \tcbox[enhanced,colback=white,colframe=aegisviolet!40,boxrule=0.6pt,arc=3pt,left=0pt,right=0pt,top=0pt,bottom=0pt,
+      drop fuzzy shadow=aegisviolet!40]{\includegraphics[width=#1]{images/#2}}%
+  }{%
+    \begin{tcolorbox}[enhanced,width=#1,height=5.2cm,colback=aegispink,colframe=aegismagenta,boxrule=1pt,
+      arc=6pt,borderline={0.6pt}{3pt}{aegismagenta,dashed},valign=center,halign=center]
+      {\Huge\color{aegismagenta}\faCamera}\par\medskip
+      {\bfseries\color{aegisdeep} Capture à insérer : \texttt{images/\detokenize{#2}}}\par\smallskip
+      {\small\color{aegisgrey} #4}
+    \end{tcolorbox}%
+  }
+  \caption{#3}
+  \end{figure}}
+
+% ---------- Code ----------
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{aegislight},frame=l,framerule=3pt,
+  rulecolor=\color{aegisviolet},xleftmargin=10pt,framexleftmargin=6pt,breaklines=true,columns=fullflexible,
+  keywordstyle=\color{aegismagenta}\bfseries,commentstyle=\color{aegisgrey}\itshape,stringstyle=\color{aegisdeep},
+  showstringspaces=false,upquote=true,literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {ç}{{\c{c}}}1
+  {É}{{\'E}}1 {ô}{{\^o}}1 {û}{{\^u}}1 {î}{{\^i}}1 {ù}{{\`u}}1 {—}{{---}}1 {→}{{$\rightarrow$}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1}
+
+% ---------- Styles TikZ pour les schémas ----------
+\tikzset{
+  box/.style={draw=#1,fill=#1!10,rounded corners=4pt,thick,align=center,font=\small,inner sep=5pt},
+  box/.default=aegisviolet,
+  solid box/.style={fill=#1,text=white,rounded corners=4pt,align=center,font=\small\bfseries,inner sep=6pt},
+  layer/.style={draw=#1,fill=#1!6,rounded corners=8pt,thick,dashed},
+  arrow/.style={-{Stealth[length=2.6mm]},thick,draw=aegisink!70},
+  flow/.style={-{Stealth[length=2.6mm]},very thick,draw=#1},
+  flow/.default=aegisviolet,
+  tag/.style={font=\scriptsize\bfseries,text=#1},
+  tech/.style={draw=#1!70,fill=white,rounded corners=3pt,font=\scriptsize,align=center,inner sep=3pt,text width=2.45cm},
+}
+\endinput

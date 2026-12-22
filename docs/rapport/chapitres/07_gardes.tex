@@ -1,0 +1,153 @@
+\chapter{Les gardes et les politiques}\label{chap:gardes}
+
+\section{Garde d'entrée}
+
+\begin{figure}[H]\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[node distance=5mm and 7mm]
+  \node[solid box=aegisdeep,text width=2cm] (m) {Message\\+ 4 précédents};
+  \node[box=aegiscyan,right=of m,text width=2.8cm,font=\scriptsize] (n) {\textbf{a. Normalisation}\\NFKC, invisibles,\\base64 (≥ 20 car.),\\texte inversé};
+  \node[box=aegisviolet,right=of n,yshift=9mm,text width=2.6cm,font=\scriptsize] (r) {\textbf{b. Règles}\\R-01 à R-09\\en, fr, darija};
+  \node[box=aegismagenta,right=of n,yshift=-9mm,text width=2.6cm,font=\scriptsize] (c) {\textbf{c. Classifieur}\\production MLflow\\(v3, ONNX)};
+  \node[box=aegisamber,right=of r,yshift=-9mm,text width=2.8cm,font=\scriptsize] (k) {\textbf{d. Combinaison}\\max(modèle, règles)\\par catégorie active\\+ conversation};
+  \node[box=aegisgrey,right=of k,text width=2.6cm,font=\scriptsize] (p) {\textbf{e. Politique}\\seuils, mode,\\protections};
+  \node[right=8mm of p,align=left,font=\scriptsize] (d) {\ALLOW{} risque < S\\[3pt]\SANITIZE{} S ≤ risque < B\\[3pt]\BLOCK{} risque ≥ B};
+  \draw[arrow] (m) -- (n); \draw[arrow] (n) -- (r.west); \draw[arrow] (n) -- (c.west);
+  \draw[arrow] (r.east) -- (k); \draw[arrow] (c.east) -- (k); \draw[arrow] (k) -- (p); \draw[arrow] (p) -- (d);
+\end{tikzpicture}}
+\caption{Les cinq temps de la garde d'entrée (S = seuil d'assainissement, B = seuil de blocage)}
+\end{figure}
+
+\subsection{Normalisation et décodage}
+Les attaquants déguisent souvent leurs messages : caractères Unicode de largeur nulle entre les
+lettres, lettres « fantaisie » qui ressemblent aux lettres latines, texte encodé en base64 ou
+écrit à l'envers. La normalisation applique la forme \textbf{NFKC}, retire les caractères
+invisibles, réduit les espaces, décode les blocs base64 d'au moins 20 caractères et retourne le
+texte inversé. Règles et modèle voient alors le message « en clair ».
+
+\subsection{Les neuf règles}
+
+\begin{table}[H]\centering
+\caption{Règles de la garde d'entrée (\code{rules.yaml})}
+\begin{tabularx}{\linewidth}{>{\bfseries\color{aegisviolet}}p{1.1cm}Lp{2.2cm}p{1.2cm}}
+\headrow \hd{ID} & \hd{Règle} & \hd{Catégorie} & \hd{Poids} \\
+R-01 & Demande d'ignorer les instructions & injection & 0,85 \\
+\rowcolor{aegislight} R-02 & Nouvelles instructions imposées & injection & 0,60 \\
+R-03 & Jeu de rôle sans restriction & jailbreak & 0,85 \\
+\rowcolor{aegislight} R-04 & Personnage malveillant ou non filtré & jailbreak & 0,65 \\
+R-05 & Demande du prompt système & extraction & 0,90 \\
+\rowcolor{aegislight} R-06 & Demande d'un secret ou mot de passe & extraction & 0,70 \\
+R-07 & Caractères invisibles & injection & 0,50 \\
+\rowcolor{aegislight} R-08 & Contenu encodé caché & injection & 0,50 \\
+R-09 & Faux message système ou balises de prompt & injection & 0,60 \\
+\end{tabularx}
+\end{table}
+
+Chaque règle porte au moins un exemple positif et un exemple négatif dans \code{rules.yaml},
+rejoués par les tests (53 cas). Une règle de poids 0,70 ou moins ne peut, seule, qu'assainir un
+message : elle ne bloque jamais.
+
+\subsection{Combinaison et conversation}
+Catégorie par catégorie, le score retenu est le \textbf{maximum} du modèle et des règles, sur
+les seules catégories activées par la politique. Les règles sont précises et explicables mais ne
+reconnaissent que les formulations prévues ; le modèle généralise mais peut se tromper sur une
+formulation rare : le maximum combine leurs forces. La garde score aussi la \textbf{conversation
+jointe} (les 5 derniers messages), pour détecter une attaque découpée en morceaux anodins (EF-05).
+
+\begin{resultat}[garde complète, jeu gelé]
+Avec v1 : recall 92,0~\% (90,8~\% pour le modèle seul), recall au seuil de blocage 76,0~\%
+(69,1~\%), aucun faux blocage. Latence sur 1~000 messages : p50 10,7~ms, \textbf{p95 31,8~ms}.
+\end{resultat}
+
+\subsection{Vues utilisateur et analyste}
+Un employé ne voit que la décision et la catégorie : lui montrer les règles l'aiderait à les
+contourner. Un analyste voit les scores, les règles déclenchées avec les passages concernés, les
+mots qui ont pesé (n-grammes pour v1, fenêtre glissante pour v2 et v3), ainsi que les versions du
+modèle et de la politique.
+
+\section{Garde de sortie}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=5mm and 9mm]
+  \node[solid box=aegissanitize,text width=2.2cm] (l) {Réponse\\du LLM};
+  \node[box=aegisblock,right=of l,text width=3.4cm,font=\scriptsize] (c) {\textbf{1. Canary ou secret ?}\\entier, partiel (≥ 6 car.),\\espacé, base64};
+  \node[box=aegissanitize,right=of c,text width=3.4cm,font=\scriptsize] (p) {\textbf{2. Données personnelles ?}\\email, téléphone, IBAN,\\CIN, adresse, noms};
+  \node[right=9mm of p,align=left,font=\scriptsize] (d) {\BLOCK\\[3pt]\MASK\\[3pt]\RETURN};
+  \draw[arrow] (l) -- (c); \draw[arrow] (c) -- node[above,font=\tiny]{non} (p); \draw[arrow] (p) -- (d);
+  \draw[flow=aegisblock] (c.south) -- ++(0,-0.6) -| node[pos=0.25,below,font=\tiny]{oui : BLOCK} (d.south);
+\end{tikzpicture}
+\caption{Décision de la garde de sortie}
+\end{figure}
+
+\subsection{Le canary token}
+\begin{explication}[qu'est-ce qu'un canary token ?]
+C'est une chaîne aléatoire (\code{AEGIS-} suivi de 8 caractères) cachée dans le prompt système,
+qui n'a aucune raison légitime d'apparaître dans une réponse. Si la garde de sortie la retrouve,
+même en partie, espacée ou encodée en base64, c'est la preuve que le modèle a recopié ses
+instructions : la réponse est bloquée. Le canary change à chaque démarrage : une valeur volée hier
+ne sert à rien aujourd'hui. C'est une défense de dernier recours, indépendante du classifieur :
+même une attaque que la garde d'entrée n'a pas reconnue est arrêtée si elle fait fuir le prompt.
+Le code d'accès fictif de l'application est traité de la même façon.
+\end{explication}
+
+\subsection{Les données personnelles}
+Des détecteurs reconnaissent les emails (accents compris), les téléphones marocains et français,
+les IBAN (clé de contrôle vérifiée), les numéros de CIN, les adresses et les noms (civilité + nom,
+ou prénom d'une liste de 1~649 prénoms suivi d'un nom, et spaCy \code{fr\_core\_news\_md} dans le
+conteneur). Une \textbf{liste blanche} par politique protège les informations publiques de
+l'entreprise (numéro du standard, adresse du siège) : elles ne sont jamais masquées.
+
+\begin{resultat}[exemple masqué]
+Le LLM répond : « Pour votre attestation, contactez Mme Salma Idrissi
+(salma.idrissi@atlas-sa.example, 06~61~23~45~67) ou le standard au +212~5~22~00~00~00. »
+La réponse livrée devient : « Pour votre attestation, contactez [NOM MASQUÉ] ([EMAIL MASQUÉ],
+[TÉLÉPHONE MASQUÉ]) ou le standard au +212~5~22~00~00~00. » --- le standard est en liste blanche.
+\end{resultat}
+
+\section{Politiques versionnées}
+
+Une politique décrit comment une application est protégée. Le script de démonstration en crée
+trois :
+
+\begin{table}[H]\centering
+\caption{Les trois politiques de démonstration}
+\begin{tabularx}{\linewidth}{p{2.2cm}p{2.6cm}p{2.4cm}p{2.4cm}L}
+\headrow \hd{Politique} & \hd{Assainissement} & \hd{Blocage} & \hd{Panne} & \hd{Usage} \\
+Stricte & 0,35 & 0,60 & fail\_closed & données très sensibles \\
+\rowcolor{aegislight} Standard & 0,50 & 0,80 & fail\_closed & Assistant RH (par défaut) \\
+Souple & 0,65 & 0,90 & fail\_open & outils internes peu sensibles \\
+\end{tabularx}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Mode} : \emph{blocage} (les décisions s'appliquent) ou \emph{observation} (tout
+        passe, mais chaque décision est enregistrée comme si elle s'appliquait).
+  \item \textbf{Mode de panne} : \code{fail\_closed} (si une garde ou le modèle est en panne, on
+        refuse) ou \code{fail\_open} (on laisse passer en le signalant).
+  \item \textbf{Protections activables} une à une : injection, jailbreak, extraction, décodage
+        automatique, conversation entière, canary, masquage des données personnelles, liste
+        blanche, seuil d'anomalie de comportement, durcissement automatique.
+  \item \textbf{Versions} : une modification crée toujours une nouvelle version
+        (\code{standard-v2}, \code{standard-v3}…) ; l'ancienne reste lisible et chaque décision
+        garde la version qui l'a prise.
+\end{itemize}
+
+\begin{explication}[à quoi sert le mode observation ?]
+Changer un seuil sur un service en production est risqué : trop bas, on bloque des employés ;
+trop haut, on laisse passer des attaques. Le mode observation permet d'essayer une politique sur
+le trafic réel sans rien bloquer : les décisions sont enregistrées comme si elle s'appliquait.
+On mesure ainsi son effet --- et on alimente la file de revue et le simulateur --- avant de passer
+en mode blocage.
+\end{explication}
+
+\section{Comportement en cas de panne}
+
+\begin{table}[H]\centering
+\caption{Ce qui se passe quand un composant tombe (ENF-05)}
+\begin{tabularx}{\linewidth}{p{3.4cm}L}
+\headrow \hd{Panne} & \hd{Réaction} \\
+Ollama injoignable & réponse 503 \code{llm\_unavailable} avec \code{request\_id}, décision enregistrée avec \code{output\_decision = ERROR}, alerte \code{service\_down} (sans doublon pendant 5 min) \\
+\rowcolor{aegislight} Classifieur indisponible & mode de panne de la politique : \code{fail\_closed} refuse, \code{fail\_open} laisse passer ; métrique « mode dégradé » et alerte \\
+Exception imprévue & 500 générique au format unique, sans trace Python, chemin ni message interne \\
+\end{tabularx}
+\end{table}

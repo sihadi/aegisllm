@@ -1,0 +1,89 @@
+\chapter{Restitution : l'interface et les tableaux de bord}\label{chap:restitution}
+
+\section{Principe : l'interface ne voit que l'API}
+
+\begin{explication}[pourquoi l'interface passe toujours par l'API ?]
+\textbf{Un seul point de contrôle.} Les rôles, les limites de débit, l'audit et les gardes sont
+appliqués dans l'API. Si Streamlit lisait la base lui-même, il faudrait refaire chaque contrôle,
+et le moindre oubli ouvrirait un accès. Cacher une page du menu n'est qu'un confort : un employé
+qui tape l'adresse de l'analyseur ne voit pas la page, et l'API lui répondrait de toute façon 403.
+\textbf{Pas de secret dans l'interface} : le conteneur Streamlit n'a ni le mot de passe de
+PostgreSQL, ni les clés MinIO, ni le canary. \textbf{Mêmes règles pour tous les clients} : le chat
+de Streamlit, le client Python et une application tierce passent par le même circuit protégé.
+\end{explication}
+
+\begin{table}[H]\centering
+\caption{Les pages de l'interface et les rôles qui les voient}
+\begin{tabularx}{\linewidth}{p{1.4cm}p{3.8cm}p{2.2cm}L}
+\headrow \hd{Section} & \hd{Page} & \hd{Rôles} & \hd{Contenu} \\
+Utilisation & Accueil & tous & présentation, connexion \\
+ & Chat protégé & tous & conversation, badge de verdict, signalement \\
+\rowcolor{aegislight} Sécurité & Analyseur & analyst, admin & scores, règles, passages, comparaison \\
+\rowcolor{aegislight} & File de revue & analyst, admin & étiquetage des messages incertains \\
+\rowcolor{aegislight} & Politiques & admin & versions, simulateur, application \\
+\rowcolor{aegislight} & Surveillance & analyst, admin & chiffres 24 h, alertes, utilisateurs anormaux \\
+Pilotage & Applications & admin & applications protégées et clés API \\
+ & Modèles & admin & registre, promotion, retour arrière \\
+ & Journal d'audit & admin & filtres, export CSV \\
+ & État du système & analyst, admin & état des services et versions \\
+ & Utilisateurs & admin & création, rôle, désactivation, déblocage \\
+\end{tabularx}
+\end{table}
+
+\section{Connexion et chat protégé}
+
+\capture[0.8\linewidth]{01_connexion.png}{Page de connexion d'AegisLLM}{}
+\capture{02_accueil_employe.png}{Accueil de l'employé : le menu ne montre que les pages autorisées}{}
+\capture{03_chat_employe.png}{Chat protégé : question normale autorisée, attaque bloquée avec explication, données personnelles masquées}{}
+
+Chaque réponse porte un badge de verdict dont la couleur est toujours doublée d'un mot
+(\ALLOW{} Autorisé, \SANITIZE{} Nettoyé, \BLOCK{} Bloqué), pour rester lisible par tous. Un
+bouton « Signaler une erreur » envoie le message dans la file de revue (EF-09).
+
+\section{Analyseur et comparaison}
+
+\capture{04_analyseur.png}{Analyseur de prompt : jauge de risque, scores par catégorie, règles et passages en cause}{}
+\capture{05_comparaison.png}{Comparaison avec et sans pare-feu : sans AegisLLM, le modèle divulgue le secret et le canary}{}
+
+\section{Surveillance}
+
+\capture{06_surveillance.png}{Page Surveillance : requêtes, blocages, latence p95, état d'Ollama, attaques par catégorie}{}
+\capture{surveillance_anomalies.png}{Surveillance : tableau des utilisateurs au comportement anormal et leurs trois raisons}{Tableau « Utilisateurs anormaux » avec score, et raisons du type « taux de blocage 8 fois plus élevé que la normale »}
+
+\section{Administration}
+
+\capture{07_accueil_admin.png}{Accueil de l'administrateur : toutes les sections du menu}{}
+\capture{08_modeles.png}{Page Modèles : versions du registre et leurs métriques}{}
+\capture{09_promotion.png}{Promotion de v3 : confirmation, puis chargement en arrière-plan sans redémarrage}{}
+\capture{10_retour_arriere.png}{Retour arrière vers la version précédente en un clic}{}
+\capture{revue.png}{File de revue : messages incertains et signalements à étiqueter}{Page File de revue avec un message, son score, la catégorie proposée et les boutons Attaque / Légitime / Passer}
+\capture{politiques.png}{Politiques : simulation d'un nouveau seuil sur les 7 derniers jours}{Page Politiques avec les curseurs de seuils, le tableau Actuelle / Simulée et l'écart d'attaques bloquées et de faux blocages}
+\capture{applications.png}{Applications protégées : création d'une clé API affichée une seule fois}{Page Applications avec la clé ak\_live\_… affichée une fois et la liste des clés (préfixe, dernière utilisation, révocation)}
+\capture{audit.png}{Journal d'audit : filtres et export CSV, avec l'état avant et après}{Page Journal d'audit filtrée sur policy.apply ou model.promote, colonnes avant / après}
+\capture{systeme.png}{État du système : services, versions du modèle et de la politique}{Page État du système avec API, PostgreSQL, MLflow, Ollama, modèle v3@7 et politique standard}
+\capture{utilisateurs.png}{Utilisateurs : rôle, désactivation avec confirmation, levée d'un blocage}{Page Utilisateurs avec la boîte de dialogue « Désactiver l'utilisateur »}
+
+\section{Tableaux de bord Grafana}
+
+Trois tableaux de bord sont chargés automatiquement au démarrage depuis
+\code{monitoring/grafana/dashboards/} : ils font partie du code et sont versionnés.
+
+\begin{table}[H]\centering
+\caption{Les trois tableaux de bord Grafana}
+\begin{tabularx}{\linewidth}{p{2.6cm}L}
+\headrow \hd{Tableau} & \hd{Panneaux} \\
+Service & requêtes par route, latence p50 / p95 des gardes et du LLM, erreurs du LLM, mode dégradé, état des services \\
+\rowcolor{aegislight} Sécurité & décisions par étape et catégorie, taux de blocage, file de revue, utilisateurs bloqués et anormaux \\
+Modèle & version en production, distribution des scores de risque, score de dérive par variable \\
+\end{tabularx}
+\end{table}
+
+\capture{grafana_service.png}{Grafana --- tableau de bord « Service »}{Panneaux latence p95, requêtes par route, erreurs du LLM, après 10 min de trafic simulé}
+\capture{grafana_securite.png}{Grafana --- tableau de bord « Sécurité »}{Décisions par catégorie, taux de blocage, pic d'attaques}
+\capture{grafana_modele.png}{Grafana --- tableau de bord « Modèle »}{Version en production, distribution des scores, dérive}
+
+\section{Autres interfaces}
+
+\capture{mlflow_registre.png}{Registre MLflow : alias \code{production} et \code{staging} du modèle \code{aegis-input-classifier}}{Page Models de MLflow avec les versions et les alias}
+\capture{langfuse.png}{Langfuse : trace d'un appel au LLM, sans canary ni secret}{Trace aegis.chat avec l'identifiant de décision, la latence et la réponse}
+\capture{minio.png}{Console MinIO : buckets \code{dvc}, \code{mlflow} et \code{reports}}{Liste des buckets et taille de chacun}

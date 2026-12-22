@@ -1,0 +1,39 @@
+\chapter{Conclusion générale et perspectives}
+
+\section{Bilan}
+
+AegisLLM répond à la question posée en introduction : un simple message ne suffit plus à faire
+fuir le prompt système, les secrets ou les données personnelles de l'Assistant RH. La même
+attaque qui, sans protection, fait recopier au modèle son code d'accès et son canary est bloquée
+en entrée par AegisLLM, sans même solliciter le LLM ; et si une attaque passait malgré tout, la
+garde de sortie arrêterait la fuite.
+
+Au-delà du pare-feu, le projet met en œuvre une chaîne MLOps complète et tracée : données
+versionnées et reproductibles, jeu de test gelé, trois familles de modèles comparées
+honnêtement, calibration, registre avec règles de promotion et retour arrière à chaud,
+surveillance du service et du modèle, détection non supervisée des comportements anormaux et
+boucle humaine qui transforme les erreurs en exemples d'entraînement. Le modèle en production
+détecte 93,9~\% des attaques du jeu gelé, sans faux blocage, en anglais, en français et en
+darija.
+
+Enfin, la méthode compte autant que le résultat : chaque exigence a un identifiant retrouvé dans
+le code, les tests, les commits, les runs MLflow, le journal et la matrice ; chaque choix laissé
+ouvert est justifié dans un ADR ; chaque étape n'a été close qu'une fois ses critères
+d'acceptation vérifiés sur des preuves.
+
+\section{Perspectives}
+
+\begin{itemize}
+  \item \textbf{Red Team continue} : campagnes automatiques promptfoo et garak à chaque nouvelle
+        version du modèle, et jeu d'attaques enrichi en darija écrit par des locuteurs.
+  \item \textbf{Injection indirecte} (EF-22) : scanner les documents fournis au LLM, pour les
+        assistants qui lisent des fichiers ou des pages web.
+  \item \textbf{Modèle plus léger et plus long} : distillation vers un modèle plus petit capable de
+        lire tout le message sous 100~ms, ou découpage en fenêtres.
+  \item \textbf{Garde de sortie sémantique} : un petit modèle pour détecter les paraphrases du
+        prompt système, au-delà du canary.
+  \item \textbf{Déploiement} : orchestration Kubernetes, secrets dans un coffre (Vault),
+        certificats signés, authentification unique d'entreprise.
+  \item \textbf{Multi-applications} : protéger plusieurs assistants avec des politiques
+        distinctes, et ouvrir \code{aegis-client} à d'autres langages.
+\end{itemize}

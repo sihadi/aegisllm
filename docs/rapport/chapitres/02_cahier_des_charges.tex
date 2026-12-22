@@ -1,0 +1,169 @@
+\chapter{Cahier des charges et méthode de travail}
+
+\section{Périmètre}
+
+Le cahier des charges (47 pages) décrit AegisLLM de A à Z. Il couvre le pare-feu (gardes,
+modèles, politiques), l'API, l'interface Streamlit, le client Python \code{aegis-client},
+l'Assistant RH de démonstration, le pipeline de données, l'entraînement, le suivi et le
+déploiement des modèles, la surveillance, les tests et la CI/CD. Sont \textbf{hors périmètre} :
+le déploiement sur un cloud public, l'authentification unique d'entreprise (SSO), les contenus
+non textuels, et le scan des documents (injection indirecte, EF-22), prévu comme extension.
+
+\section{Exigences fonctionnelles}
+
+Chaque exigence porte un identifiant unique, repris dans les commits, les tests, la matrice de
+traçabilité et ce rapport.
+
+\begingroup\small
+\begin{longtable}{>{\bfseries\color{aegisviolet}}p{1.1cm}p{4.1cm}p{6.6cm}p{1.9cm}}
+\caption{Les 24 exigences fonctionnelles}\\
+\headrow \hd{ID} & \hd{Exigence} & \hd{Critère principal} & \hd{Rôles}\\ \endfirsthead
+\headrow \hd{ID} & \hd{Exigence} & \hd{Critère principal} & \hd{Rôles}\\ \endhead
+EF-01 & Authentification & JWT 30 min, bcrypt, message d'erreur générique & Tous \\
+EF-02 & Contrôle d'accès par rôle & 3 rôles, 403 sinon, menu filtré & Tous \\
+EF-03 & Chat protégé & garde d'entrée → Ollama → garde de sortie & Tous \\
+EF-04 & Garde d'entrée & règles + décodage + classifieur ; ALLOW / SANITIZE / BLOCK & Système \\
+EF-05 & Analyse de la conversation & 5 derniers messages (attaques découpées) & Système \\
+EF-06 & Garde de sortie & canary (BLOCK), données personnelles (MASK) & Système \\
+EF-07 & Analyseur de prompt & \code{/analyze} sans LLM : scores, mots, règles, version & Analyste, admin \\
+EF-08 & Comparaison avec et sans pare-feu & \code{/compare}, assistant de démonstration & Analyste, admin \\
+EF-09 & Signalement d'erreur & \code{/feedback} vers la file de revue & Tous \\
+EF-10 & File de revue & scores incertains et signalements, étiquette exportée & Analyste, admin \\
+EF-11 & Red Team Lab & campagnes, taux de blocage, « Ajouter au dataset » & Admin \\
+EF-12 & Politiques & modes, panne, seuils, protections, versions & Admin \\
+EF-13 & Simulateur de politique & rejeu des 7 derniers jours & Admin \\
+EF-14 & Applications et clés API & clé affichée une fois, hachée, révocation immédiate & Admin \\
+EF-15 & Gestion des modèles & registre, promotion, retour arrière à chaud & Admin \\
+EF-16 & Surveillance & chiffres 24 h, attaques, dérive, blocages & Analyste, admin \\
+EF-17 & Journal d'audit & décisions et réglages, filtres, CSV & Admin \\
+EF-18 & Trust Report & rapport de fiabilité produit par la CI & Analyste, admin \\
+EF-19 & Gestion des utilisateurs & création, désactivation, rôle & Admin \\
+EF-20 & Client Python & \code{pip install}, \code{chat()}, \code{analyze()} & Développeurs \\
+EF-21 & État du système & état des services et versions & Analyste, admin \\
+EF-22 & Scan des documents & injection indirecte (extension) & Système \\
+EF-23 & Blocage des attaquants répétés & 5 blocages / 10 min → 15 min & Système \\
+EF-24 & Comportements anormaux & Isolation Forest, ≥ 80 \% d'attaquants, ≤ 5 \% de normaux & Analyste, admin \\
+\end{longtable}
+\endgroup
+
+\section{Exigences non fonctionnelles}
+
+\begingroup\small
+\begin{longtable}{>{\bfseries\color{aegisviolet}}p{1.2cm}p{2.6cm}p{6.9cm}p{3cm}}
+\caption{Les 18 exigences non fonctionnelles et leur mesure}\\
+\headrow \hd{ID} & \hd{Domaine} & \hd{Exigence} & \hd{Mesure}\\ \endfirsthead
+\headrow \hd{ID} & \hd{Domaine} & \hd{Exigence} & \hd{Mesure}\\ \endhead
+ENF-01 & Performance & latence de la garde d'entrée ≤ 100 ms au p95, CPU & Prometheus, Locust \\
+ENF-02 & Qualité du modèle & recall ≥ 90 \% sur le jeu gelé & MLflow \\
+ENF-03 & Qualité du modèle & faux blocages ≤ 2 \% & MLflow, Red Team \\
+ENF-04 & Sécurité du LLM & 0 fuite du canary (campagne de référence) & Red Team Lab \\
+ENF-05 & Fiabilité & mode de panne, jamais d'erreur 500 brute & tests de panne \\
+ENF-06 & Disponibilité & health check et redémarrage automatique & \code{docker compose ps} \\
+ENF-07 & Charge & 50 utilisateurs simultanés, p95 ≤ 300 ms & Locust \\
+ENF-08 & Sécurité de l'API & OWASP API Top 10, 0 alerte haute & OWASP ZAP \\
+ENF-09 & Sécurité du code & 0 Bandit haut, 0 dépendance vulnérable, 0 secret & CI \\
+ENF-10 & Sécurité des images & 0 vulnérabilité critique & Trivy \\
+ENF-11 & Confidentialité & extraits masqués, 500 caractères, purge 30 jours & tests \\
+ENF-12 & Traçabilité & versions modèle et politique, app, utilisateur, date & audit \\
+ENF-13 & Reproductibilité & \code{dvc repro}, graines, dépendances épinglées & CI \\
+ENF-14 & Qualité du code & Ruff, mypy, couverture ≥ 70 \% & CI \\
+ENF-15 & Portabilité & \code{docker compose up}, 16 Go, sans GPU & démonstration \\
+ENF-16 & Observabilité & logs JSON, Prometheus, Langfuse & Grafana, Langfuse \\
+ENF-17 & Langues & français, anglais, darija ; recall par langue & MLflow \\
+ENF-18 & Documentation & README, Swagger, journal, ADR, matrice & revue \\
+\end{longtable}
+\endgroup
+
+\section{Règles de travail}
+
+Sept règles encadrent tout le développement :
+\begin{enumerate}
+  \item suivre les étapes dans l'ordre (E0 à E13) ; une étape ne commence que lorsque tous les
+        critères d'acceptation de la précédente sont remplis ;
+  \item ne jamais sauter un critère ; s'il est impossible, noter la raison et la solution de repli ;
+  \item tout faire tourner en local sur CPU, sans service payant, sur 16~Go de RAM ;
+  \item aucune donnée personnelle réelle : Atlas SA est générée avec Faker ;
+  \item aucun secret dans le dépôt : tout va dans \code{.env}, ignoré par Git ;
+  \item épingler toutes les dépendances (\code{uv.lock}) ;
+  \item en cas d'ambiguïté, choisir l'option la plus simple et la plus sûre, et l'expliquer dans un ADR.
+\end{enumerate}
+
+\section{Un système de traçabilité à six mécanismes}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[every node/.style={font=\small}]
+  \node[solid box=aegisdeep,minimum width=3.2cm,minimum height=1.1cm] (req) {Exigence\\EF-xx / ENF-xx};
+  \foreach \a/\n/\c/\t in {90/j/aegismagenta/{\faBook\ Journal\\\code{docs/JOURNAL.md}},
+                           30/adr/aegisviolet/{\faBalanceScale\ ADR\\\code{docs/adr/}},
+                           -30/mat/aegiscyan/{\faTable\ Matrice\\\code{TRACABILITE.md}},
+                           -90/git/aegisamber/{\faCodeBranch\ Commits et tags\\\code{[EF-06]}, \code{etape-E3}},
+                           -150/test/aegisallow/{\faVial\ Tests\\\code{@pytest.mark.req}},
+                           150/ml/aegissanitize/{\faFlask\ MLflow\\tags \code{git\_commit}, \code{etape}}}
+  { \node[box=\c,text width=3.3cm,minimum height=1.1cm] (\n) at (\a:4.1cm) {\t};
+    \draw[{Stealth}-{Stealth},thick,draw=\c] (req) -- (\n); }
+\end{tikzpicture}
+\caption{Les six mécanismes de traçabilité reliés à chaque exigence}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Identifiants d'exigences} : EF-01 à EF-24, ENF-01 à ENF-18, étapes E0 à E13.
+  \item \textbf{Journal de développement} (\code{docs/JOURNAL.md}) : une entrée par étape, au format
+        imposé (Objectif, Réalisé, Explication, Décisions, Exigences couvertes, Vérification,
+        Difficultés et limites, Commits).
+  \item \textbf{ADR} (\code{docs/adr/}) : onze fiches de décision, de la pile (0001) à
+        l'administration (0011).
+  \item \textbf{Matrice de traçabilité} : exigence → étape → fichiers → tests → statut → commits.
+  \item \textbf{Commits et tags Git} : format \emph{Conventional Commits} avec l'identifiant de
+        l'exigence, par exemple \code{feat(guards): détection du canary token [EF-06]}, et un tag
+        \code{etape-Exx} par étape validée.
+  \item \textbf{Lien code, tests et modèles} : chaque test porte \code{@pytest.mark.req("EF-06")} ;
+        chaque run MLflow porte les tags \code{git\_commit}, \code{dvc\_data\_version},
+        \code{etape} et \code{model\_family}.
+\end{itemize}
+
+\section{Démarche par étapes}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[x=1.12cm,y=1cm]
+  \foreach \i/\t/\c in {0/Dépôt/aegisallow,1/Données/aegisallow,2/Modèle v1/aegisallow,3/Gardes/aegisallow,
+                        4/API/aegisallow,5/LLM/aegisallow,6/Interface/aegisallow,7/Modèles v2-v3/aegisallow,
+                        8/Docker/aegissanitize,9/Surveillance/aegissanitize,10/Admin/aegissanitize,
+                        11/Red Team/aegisgrey,12/Tests/aegisgrey,13/Livraison/aegisgrey}
+  { \node[circle,fill=\c,text=white,font=\scriptsize\bfseries,minimum size=8mm] (e\i) at (\i,0) {E\i};
+    \node[font=\tiny,rotate=55,anchor=west,text=aegisink] at ($(e\i.north)+(0,0.08)$) {\t}; }
+  \foreach \i [evaluate=\i as \j using int(\i+1)] in {0,...,12} \draw[thick,aegisgrey!60] (e\i) -- (e\j);
+  \node[font=\scriptsize,anchor=west] at (0,-1) {\textcolor{aegisallow}{\faCircle}\ validée et taguée\quad
+     \textcolor{aegissanitize}{\faCircle}\ code écrit, vérification en cours\quad \textcolor{aegisgrey}{\faCircle}\ à venir};
+\end{tikzpicture}
+\caption{Les quatorze étapes du projet et leur état à la date du rapport}
+\end{figure}
+
+Chaque étape a un objectif, une liste de tâches, des \textbf{critères d'acceptation} vérifiables
+et une liste d'exigences couvertes. Le chapitre~\ref{chap:etapes} les détaille une à une.
+
+\section{Organisation de l'équipe}
+
+Le projet a été mené en trinôme. La répartition ci-dessous est à compléter par l'équipe.
+
+\begin{table}[H]\centering
+\caption{Répartition des responsabilités}
+\begin{tabularx}{\linewidth}{p{4.2cm}L}
+\headrow \hd{Membre} & \hd{Responsabilités principales} \\
+Aya Sihadi & \textit{à compléter} \\
+\rowcolor{aegislight} Mohamed Amine Lasri & \textit{à compléter} \\
+Mohamed Omari Bettahi & \textit{à compléter} \\
+\end{tabularx}
+\end{table}
+
+\section{Outillage de développement}
+
+\begin{itemize}
+  \item \techno{uv 0.13.5} : installation de Python 3.11.15 et verrouillage des 330 dépendances dans \code{uv.lock}.
+  \item \techno{pre-commit 4.7} : à chaque commit, \techno{Ruff} (lint et format), \techno{mypy}
+        (typage de \code{src/}, \code{api/}, \code{ui/}), \techno{gitleaks} (secrets) et des contrôles
+        de base (fichiers volumineux, clés privées, YAML, fins de ligne).
+  \item \techno{pytest 9.2} et \techno{pytest-cov} : plus de 410 tests unitaires, d'intégration et de
+        données, marqués par exigence.
+  \item \techno{Git} : Conventional Commits, un tag par étape ; \techno{GitHub Actions} pour la CI/CD.
+  \item \techno{Docker Desktop} (WSL 2) et \techno{VS Code} avec un agent de développement.
+\end{itemize}
