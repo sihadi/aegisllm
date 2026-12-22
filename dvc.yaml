@@ -48,13 +48,27 @@ stages:
       - reports/augment_stats.json:
           cache: false
 
+  # Étiquettes de la file de revue (EF-10). Lit PostgreSQL : toujours relancée, et sans base
+  # joignable (CI) elle garde le fichier existant (persist).
+  merge_feedback:
+    cmd: python -m aegis.data.merge_feedback
+    always_changed: true
+    deps:
+      - src/aegis/data/merge_feedback.py
+    outs:
+      - data/interim/feedback.parquet:
+          persist: true
+
   split:
-    cmd: python -m aegis.data.split data/interim/clean.parquet data/interim/augmented.parquet
+    cmd: >-
+      python -m aegis.data.split data/interim/clean.parquet data/interim/augmented.parquet
+      data/interim/feedback.parquet
     deps:
       - src/aegis/data/split.py
       - src/aegis/data/schemas.py
       - data/interim/clean.parquet
       - data/interim/augmented.parquet
+      - data/interim/feedback.parquet
       - data/frozen_test.parquet
     params:
       - seed

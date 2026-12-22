@@ -141,6 +141,8 @@ def run_protected(
         response = out.text
 
     row = _record(db, inp, message, application, user_id, conversation, endpoint, start, out)
+    if inp.decision is InputDecision.BLOCK:  # en mode observation, personne n'est bloqué
+        repo.check_repeat_attacker(db, user_id)
     if inp.computed_decision is InputDecision.SANITIZE:
         db.add(models.ReviewItem(decision_id=row.id, source="uncertain"))
     if out is not None and out.canary_leak:

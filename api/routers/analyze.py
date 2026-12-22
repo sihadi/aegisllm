@@ -75,6 +75,8 @@ def analyze(
     )
     if result.computed_decision is InputDecision.SANITIZE:
         db.add(models.ReviewItem(decision_id=row.id, source="uncertain"))
+    if result.decision is InputDecision.BLOCK:  # pas en mode observation
+        repo.check_repeat_attacker(db, principal.user_id)
     db.commit()
     request.scope["state"]["decision"] = result.decision.value
     return AnalyzeResponse(

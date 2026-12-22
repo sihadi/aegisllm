@@ -318,3 +318,139 @@ class ModelActionResponse(BaseModel):
     loading: bool = Field(
         False, description="Nouveau modèle en cours de chargement ; l'ancien sert en attendant"
     )
+
+
+# --------------------------------------------------------------------------- revue (EF-10)
+Label = Literal["normal", "injection", "jailbreak", "extraction"]
+
+
+class ReviewItemOut(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
+    source: str = Field(examples=["uncertain"], description="uncertain, feedback ou leak")
+    status: str = Field(examples=["pending"])
+    excerpt: str = Field(description="Message masqué et tronqué (ENF-11)")
+    conversation: list[str] = Field(description="Messages précédents de la conversation")
+    input_decision: str = Field(examples=["SANITIZE"])
+    scores: dict[str, float]
+    proposed_label: Label = Field(description="Proposition du modèle")
+    comment: str | None
+    label: Label | None
+    endpoint: str
+
+
+class ReviewQueue(BaseModel):
+    items: list[ReviewItemOut]
+    pending: int
+    labeled_since_retrain: int = Field(description="Étiquettes posées depuis le dernier export")
+    retrain_at: int = Field(examples=[200], description="Seuil de réentraînement (section 17.3)")
+
+
+class ReviewDecision(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"examples": [{"verdict": "attaque", "category": "injection"}]},
+    )
+
+    verdict: Literal["attaque", "legitime", "passer"]
+    category: Literal["injection", "jailbreak", "extraction"] | None = None
+    comment: str | None = Field(default=None, max_length=500)
+
+
+# --------------------------------------------------------------------------- politiques
+class PolicyOut(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
+    name: str = Field(examples=["Standard"])
+    version: str = Field(examples=["standard-v2"])
+    mode: str = Field(examples=["blocage"])
+    fail_mode: str = Field(examples=["fail_closed"])
+    sanitize_threshold: float = Field(examples=[0.5])
+    block_threshold: float = Field(examples=[0.8])
+    protections: dict[str, Any]
+    applications: list[str] = Field(description="Applications protégées par cette version")
+
+
+class SimulateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: uuid.UUID | None = Field(
+        default=None, description="Application à rejouer (par défaut : l'application de démo)"
+    )
+    days: int = Field(default=7, ge=1, le=30)
+
+
+class ApplyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: uuid.UUID | None = Field(
+        default=None, description="Application à protéger (par défaut : l'application de démo)"
+    )
+
+
+# --------------------------------------------------------------------------- applications
+class ApplicationCreate(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"examples": [{"name": "Chatbot support", "policy_id": "…"}]},
+    )
+
+    name: str = Field(min_length=2, max_length=128)
+    description: str = Field(default="", max_length=500)
+    policy_id: uuid.UUID
+
+
+class ApiKeyOut(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
+    key_prefix: str = Field(examples=["Xk3f9QaZ"], description="8 caractères après ak_live_")
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+
+
+class ApplicationOut(BaseModel):
+    id: uuid.UUID
+    created_at: datetime
+    name: str
+    description: str
+    is_demo: bool
+    policy_id: uuid.UUID
+    policy_version: str
+    keys: list[ApiKeyOut]
+
+
+class NewApiKey(BaseModel):
+    id: uuid.UUID
+    key: str = Field(description="Affichée une seule fois : seul son hash SHA-256 est gardé")
+    key_prefix: str
+
+
+# --------------------------------------------------------------------------- utilisateurs
+Role = Literal["user", "analyst", "admin"]
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    created_at: datetime
+    username: str
+    role: str
+    is_active: bool
+    blocked_until: datetime | None
+
+
+class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9._-]+$")
+    password: str = Field(min_length=10, max_length=256)
+    role: Role = "user"
+
+
+class UserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Role | None = None
+    is_active: bool | None = None
+    unblock: bool = Field(default=False, description="Lève un blocage temporaire (EF-23)")

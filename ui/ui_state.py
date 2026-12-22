@@ -47,6 +47,14 @@ PAGES: tuple[PageDef, ...] = (
             "analyseur",
             "Analyse un message sans appeler le LLM : scores, règles, passages déclencheurs, et "
             "comparaison avec et sans pare-feu."),
+    PageDef("app_pages/3_Revue.py", "File de revue", ":material/rule:", "Sécurité", STAFF,
+            "revue",
+            "Messages incertains, signalés ou fuites : dites s'il s'agit d'une attaque ; les "
+            "étiquettes rejoignent le dataset au prochain réentraînement."),
+    PageDef("app_pages/5_Politiques.py", "Politiques", ":material/policy:", "Sécurité", ADMIN,
+            "politiques",
+            "Seuils, mode observation ou blocage, protections ; simulateur sur 7 jours avant "
+            "d'appliquer."),
     PageDef("app_pages/6_Surveillance.py", "Surveillance", ":material/monitoring:", "Pilotage",
             STAFF, "surveillance",
             "Requêtes, blocages, latence et état d'Ollama, avec les alertes et les derniers "
@@ -55,6 +63,17 @@ PAGES: tuple[PageDef, ...] = (
             "modeles",
             "Versions du classifieur et leurs métriques ; promotion en production selon les "
             "règles, et retour arrière."),
+    PageDef("app_pages/7_Applications.py", "Applications", ":material/apps:", "Pilotage", ADMIN,
+            "applications",
+            "Applications protégées, leur politique et leurs clés API (affichées une seule "
+            "fois, révocables)."),
+    PageDef("app_pages/9_Audit.py", "Journal d'audit", ":material/history:", "Pilotage", ADMIN,
+            "audit", "Toutes les actions d'administration, avec l'avant et l'après ; export CSV."),
+    PageDef("app_pages/11_Systeme.py", "État du système", ":material/dns:", "Pilotage", STAFF,
+            "systeme", "État de chaque service, versions du modèle et de la politique."),
+    PageDef("app_pages/12_Utilisateurs.py", "Utilisateurs", ":material/group:", "Pilotage",
+            ADMIN, "utilisateurs",
+            "Comptes, rôles, désactivation et levée des blocages temporaires."),
 )  # fmt: skip
 SECTIONS = ("Utilisation", "Sécurité", "Pilotage")
 

@@ -37,10 +37,12 @@ def test_highlight_passages_escapes_user_text() -> None:
     ("role", "expected"),
     [
         ("user", {"Utilisation": ["Chat protégé"]}),
-        ("analyst", {"Utilisation": ["Chat protégé"], "Sécurité": ["Analyseur"],
-                     "Pilotage": ["Surveillance"]}),
-        ("admin", {"Utilisation": ["Chat protégé"], "Sécurité": ["Analyseur"],
-                   "Pilotage": ["Surveillance", "Modèles"]}),
+        ("analyst", {"Utilisation": ["Chat protégé"], "Sécurité": ["Analyseur", "File de revue"],
+                     "Pilotage": ["Surveillance", "État du système"]}),
+        ("admin", {"Utilisation": ["Chat protégé"],
+                   "Sécurité": ["Analyseur", "File de revue", "Politiques"],
+                   "Pilotage": ["Surveillance", "Modèles", "Applications", "Journal d'audit",
+                                "État du système", "Utilisateurs"]}),
         ("inconnu", {}),
     ],
 )  # fmt: skip

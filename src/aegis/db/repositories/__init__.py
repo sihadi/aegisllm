@@ -10,7 +10,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from aegis.db import models
@@ -261,3 +261,63 @@ def list_audit(
     if until:
         q = q.where(models.AuditLog.created_at <= until)
     return list(session.scalars(q.limit(limit).offset(offset)))
+
+
+# --------------------------------------------------------------------------- attaquants répétés
+REPEAT_ATTACKS = 5  # EF-23 : 5 attaques en 10 min bloquent l'utilisateur 15 min
+REPEAT_WINDOW_MIN = 10
+REPEAT_BLOCK_MIN = 15
+
+
+def check_repeat_attacker(
+    session: Session, user_id: uuid.UUID | None, now: datetime | None = None
+) -> models.User | None:
+    """Après une décision BLOCK : bloque l'utilisateur s'il en est à 5 attaques en 10 min.
+    Renvoie l'utilisateur bloqué (alerte et audit écrits), sinon None. Ne compte que les
+    blocages de la garde d'entrée (une fuite en sortie n'est pas une attaque de l'utilisateur)."""
+    if user_id is None:
+        return None
+    now = now or datetime.now(UTC)
+    since = now - timedelta(minutes=REPEAT_WINDOW_MIN)
+    user = session.get(models.User, user_id)
+    if user is None or user.role == "admin":  # l'admin teste le pare-feu : jamais bloqué
+        return None
+    if user.blocked_until is not None:
+        until = (
+            user.blocked_until
+            if user.blocked_until.tzinfo
+            else user.blocked_until.replace(tzinfo=UTC)
+        )
+        if until > now:
+            return None
+        since = max(since, until)  # les attaques d'avant le blocage précédent ne comptent plus
+    attacks = session.scalar(
+        select(func.count()).where(
+            models.Decision.user_id == user_id,
+            models.Decision.input_decision == "BLOCK",
+            models.Decision.created_at >= since,
+        )
+    )
+    if (attacks or 0) < REPEAT_ATTACKS:
+        return None
+    before = user.blocked_until.isoformat() if user.blocked_until else None
+    user.blocked_until = now + timedelta(minutes=REPEAT_BLOCK_MIN)
+    write_audit(
+        session,
+        actor_id=None,
+        action="user.auto_blocked",
+        target_type="user",
+        target_id=str(user.id),
+        before={"blocked_until": before},
+        after={"blocked_until": user.blocked_until.isoformat(), "attacks_10min": attacks},
+    )
+    raise_alert(
+        session,
+        type="user_blocked",
+        severity="warning",
+        message=f"{user.username} bloqué {REPEAT_BLOCK_MIN} min : {attacks} attaques en "
+        f"{REPEAT_WINDOW_MIN} min.",
+        dedup_minutes=REPEAT_BLOCK_MIN,
+    )
+    session.flush()
+    return user

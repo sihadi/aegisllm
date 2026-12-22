@@ -121,3 +121,28 @@ class ApiClient:
     def health_details(self, token: str) -> dict[str, Any]:
         result: dict[str, Any] = self._request("GET", "/health/details", token)
         return result
+
+    # ------------------------------------------------------------------ administration (E10)
+    def get(self, token: str, path: str, **params: Any) -> Any:
+        """GET générique des pages d'administration (listes)."""
+        return self._request("GET", path, token, params=params or None)
+
+    def send(self, token: str, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        """POST, PUT, PATCH ou DELETE générique des pages d'administration."""
+        return self._request(method, path, token, json=body)
+
+    def review_queue(self, token: str, status: str = "pending") -> dict[str, Any]:
+        result: dict[str, Any] = self._request("GET", "/review", token, params={"status": status})
+        return result
+
+    def audit_csv(self, token: str, **filters: Any) -> bytes:
+        headers = {"Authorization": f"Bearer {token}"}
+        try:
+            r = self._http.get(
+                self.base_url + "/audit/export", headers=headers, params=filters or None
+            )
+        except httpx.HTTPError as exc:
+            raise ApiClientError(0, "api_unreachable", "L'API AegisLLM est injoignable.") from exc
+        if r.status_code >= 400:
+            raise ApiClientError(r.status_code, "error", "Export impossible.")
+        return r.content

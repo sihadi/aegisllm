@@ -203,3 +203,41 @@ def test_models_page_promotion_and_rollback(ui_client: ApiClient) -> None:
     at.button(key="rollback_confirm").click().run()
     assert any("version 3 en production" in str(s.value) for s in at.success)
     assert {m.label: m.value for m in at.metric}["En production"] == "Version 3"
+
+
+ADMIN_PAGES = (
+    "app_pages/3_Revue.py",
+    "app_pages/5_Politiques.py",
+    "app_pages/7_Applications.py",
+    "app_pages/9_Audit.py",
+    "app_pages/11_Systeme.py",
+    "app_pages/12_Utilisateurs.py",
+)
+
+
+@pytest.mark.req("EF-10")
+@pytest.mark.req("EF-12")
+@pytest.mark.req("EF-14")
+@pytest.mark.req("EF-17")
+@pytest.mark.req("EF-19")
+@pytest.mark.req("EF-21")
+def test_admin_pages_render(ui_client: ApiClient) -> None:
+    at = logged_in("admin")
+    at.switch_page(CHAT).run()
+    at.chat_input[0].set_value(ATTACK).run()
+    for page in ADMIN_PAGES:
+        at.switch_page(page).run()
+        assert not at.exception, page
+
+
+@pytest.mark.req("EF-19")
+def test_deactivation_asks_for_confirmation(ui_client: ApiClient) -> None:
+    at = logged_in("admin")
+    at.switch_page("app_pages/12_Utilisateurs.py").run()
+    [employe] = [u for u in ui_client.get(at.session_state["auth"].token, "/users")
+                 if u["username"] == "employe"]  # fmt: skip
+    at.button(key=f"active_{employe['id']}").click().run()
+    assert not at.exception
+    at.button(key="deactivate_confirm").click().run()
+    assert not at.exception
+    assert any("employe désactivé" in str(s.value) for s in at.success)

@@ -124,7 +124,8 @@ def live(
 ) -> None:
     pool, rng = get_pool(seed), np.random.default_rng(int(time.time()))
     names = [f"{sim.NORMAL_PREFIX}{i:03d}" for i in range(20)]
-    bad = [f"{sim.ATTACKER_PREFIX}{i:03d}" for i in range(2)]
+    # 8 attaquants : chacun est bloqué 15 min après 5 attaques en 10 min (EF-23).
+    bad = [f"{sim.ATTACKER_PREFIX}{i:03d}" for i in range(8)]
     engine = make_engine(settings.sqlalchemy_url)
     with Session(engine) as session:
         users = {u.username: u.id for u in sim_users(session, names + bad, active=True)}
