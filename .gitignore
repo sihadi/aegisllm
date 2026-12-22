@@ -48,3 +48,7 @@ docs/rapport/*.toc
 
 # Certificat de la stack locale, copié pour le client Python (README du client)
 /certs/
+
+# Soutenance : PowerPoint et PDF générés (pptx/build_pptx.js), trop gros pour le dépôt
+docs/soutenance/*.pptx
+docs/soutenance/*.pdf
