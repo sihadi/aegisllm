@@ -16,11 +16,48 @@ résultat indiqué est celui observé ce jour-là.
   jury.
 - Faire une **répétition complète la veille**, avec exactement les étapes ci-dessous.
 
-## 2. Lancer la plateforme (30 minutes avant)
+## 2. Lancer la plateforme
+
+Temps mesurés le 2026-12-22 sur le PC de démonstration (i7-7600U, 4 cœurs, 16 Go), avec
+`scripts/demo.sh`, tous les services « healthy » et tous les liens vérifiés, sans erreur :
+
+| Situation | Durée | Quand l'utiliser |
+|---|---|---|
+| **Plan A — stack déjà démarrée** (PC sorti de veille) | **1 min 43 s** | le jour J |
+| **Plan B — démarrage à froid** (Docker vient d'être ouvert) | **23 min 46 s** | si le PC a été éteint ou redémarré |
+
+Le démarrage à froid est long parce que tout tourne sur CPU : chargement du LLM `llama3.2:3b`
+(2 Go) par Ollama, démarrage de MLflow, chargement du classifieur v3, lecture du prompt système
+par le LLM. Ce n'est pas réductible à quelques minutes sur ce PC : d'où le plan A.
+
+### Plan A (recommandé) : la veille au soir
+
+1. Lancer `bash scripts/demo.sh` et attendre « Prêt ».
+2. Faire une répétition.
+3. **Ne pas arrêter Docker ni la stack, ne pas éteindre ni redémarrer le PC** : le mettre en
+   **veille** (menu Démarrer → Marche/Arrêt → Mettre en veille), chargeur branché.
+
+Le jour J, à la sortie de veille :
+
+1. Attendre que Docker Desktop indique « Engine running » (quelques secondes).
+2. Dans Git Bash :
+
+   ```bash
+   cd ~/Desktop/TPs_5IAD/DEV_DEP_G4/Projet/aegisllm
+   bash scripts/demo.sh
+   ```
+
+3. Environ 2 minutes plus tard : « Prêt », et https://localhost s'ouvre.
+
+Le script redémarre les services arrêtés. S'il en signale un qui n'est pas « healthy » après
+la veille : `docker compose restart <service>` (voir la section 7).
+
+### Plan B : démarrage à froid (au moins 30 minutes avant)
 
 1. Fermer les applications lourdes et **arrêter les autres projets Docker**
    (`docker compose stop` dans leur dossier). Brancher le chargeur, désactiver la mise en veille.
-2. Ouvrir **Docker Desktop** et attendre qu'il soit prêt.
+   Désactiver Kubernetes dans Docker Desktop s'il est activé (il consomme du CPU).
+2. Ouvrir **Docker Desktop** et attendre « Engine running ».
 3. Dans Git Bash :
 
    ```bash
@@ -34,7 +71,7 @@ Le script :
 2. démarre les 12 services en mode développement (outils ouverts sur `127.0.0.1`) ;
 3. attend que l'API soit prête (chargement du classifieur v3) ;
 4. **attend que le LLM ait lu son prompt système** (message « LLM prêt » dans les journaux de
-   l'API) : sur CPU, cela prend de 2 à 8 minutes selon la charge ;
+   l'API) : quelques secondes sur une stack chaude, de 2 à 8 minutes à froid ;
 5. démarre l'interface et le worker, vérifie chaque service et chaque lien ;
 6. pose une question normale dans le chat pour préchauffer la première réponse ;
 7. affiche les liens et ouvre https://localhost.

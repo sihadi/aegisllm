@@ -152,6 +152,18 @@ function arrow(s, x1, y1, x2, y2, color = "A78BFA") {
   s.addShape(pres.shapes.LINE, { x: x1, y: y1, w: x2 - x1, h: y2 - y1, line: { color, width: 2, endArrowType: "triangle" } });
 }
 const fr = (n, d = 1) => n.toFixed(d).replace(".", ",");
+// Tableau natif : en-tête violet, lignes alternées lavande.
+function table(s, rows, { x, y, w, colW, fontSize = 13, rowH = 0.42, accent = "violet" }) {
+  const data = rows.map((r, i) =>
+    r.map((c) => ({
+      text: String(c),
+      options: i === 0
+        ? { bold: true, color: "FFFFFF", fill: { color: ACC_HEX[accent] } }
+        : { color: HEX.dk1, fill: { color: i % 2 ? "FFFFFF" : "F5F3FF" } },
+    })),
+  );
+  s.addTable(data, { x, y, w, colW, fontSize, fontFace: "+mn-lt", rowH, valign: "middle", margin: [3, 6, 3, 6], border: { type: "solid", color: "E4DCFD", pt: 0.75 } });
+}
 
 // =====================================================================
 section("Introduction");
@@ -185,7 +197,7 @@ section("Introduction");
     ["Architecture et circuit d'un message", TEAM.aya],
     ["Données et pipeline DVC", TEAM.amine],
     ["Modèles et MLOps", TEAM.amine],
-    ["Gardes, API et sécurité", TEAM.amine],
+    ["Gardes, API et sécurité", TEAM.aya],
     ["Déploiement et interfaces", TEAM.omari],
     ["Surveillance, boucle humaine, Red Team", TEAM.omari],
     ["Qualité, démarche, difficultés, bilan", `${TEAM.amine} · ${TEAM.omari} · ${TEAM.aya}`],
@@ -302,6 +314,65 @@ section("Données et modèles");
   });
 }
 
+// 7 bis. Sources et conversion
+{
+  const s = content("sources", "Données", "Des 4 sources brutes au dataset propre");
+  table(s, [
+    ["Dataset", "Labels d'origine", "Conversion"],
+    ["deepset/prompt-injections", "0 ou 1", "0 → normal ; 1 → injection ou extraction (règle)"],
+    ["Lakera/gandalf_ignore_instructions", "aucun (que des attaques)", "injection ou extraction (règle)"],
+    ["jackhhao/jailbreak-classification", "jailbreak / benign", "jailbreak / normal"],
+    ["databricks-dolly-15k (4 000 lignes)", "aucun (que des demandes)", "normal"],
+  ], { x: 0.6, y: 1.65, w: 7.7, colW: [2.9, 1.9, 2.9], fontSize: 12, rowH: 0.62 });
+  card(s, 0.6, 4.95, 7.7, 1.85, { accent: "magenta", title: "La catégorie extraction n'existe dans aucune source", body: "Une règle de mots-clés la crée à partir des injections qui demandent le prompt, un secret ou les instructions. Relue à la main sur 200 lignes : précision 85,5 % → 96,5 %.", size: 13 });
+  text(s, "Du brut au dataset propre", { x: 8.75, y: 1.6, w: 4, h: 0.4, fontSize: 18, bold: true, color: C.accent1 });
+  const steps = [["Brut (4 sources)", 6968, "violet"], ["Après le filtre de longueur (3 à 4 000 caractères)", 6882, "violet"], ["Après les autres langues (−201, surtout allemand)", 6681, "amber"], ["Dataset propre, après les doublons (−42)", 6639, "green"]];
+  steps.forEach(([l, n, a], i) => {
+    const y = 2.2 + i * 1.15, w = 4.0 * (n / 6968);
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.75, y, w, h: 0.5, rectRadius: 0.08, fill: { color: ACC[a] }, line: { type: "none" } });
+    text(s, n.toLocaleString("fr-FR").replace(/\u202f|\u00a0/g, " "), { x: 8.85, y, w: 1.6, h: 0.5, fontSize: 15, bold: true, color: C.background1, valign: "middle" });
+    text(s, l, { x: 8.75, y: y + 0.5, w: 4, h: 0.32, fontSize: 12, color: MUTED });
+  });
+}
+
+// 7 ter. Augmentation
+{
+  const s = content("augmentation", "Données", "Répartition avant et après augmentation");
+  const labels = ["normal", "injection", "jailbreak", "extraction"];
+  s.addChart(pres.charts.BAR, [
+    { name: "Avant augmentation (5 643)", labels, values: [4161, 532, 485, 465] },
+    { name: "Après augmentation (6 522)", labels, values: [4508, 789, 593, 632] },
+  ], {
+    x: 0.5, y: 1.6, w: 7.7, h: 5.2, barDir: "col", barGapWidthPct: 70,
+    chartColors: ["C4B5FD", HEX.accent2],
+    showTitle: true, title: "Lignes par classe (train + val + test ; jeu gelé exclu)", titleFontSize: 13, titleColor: HEX.dk1, titleFontFace: "+mn-lt",
+    showValue: true, dataLabelPosition: "outEnd", dataLabelFontSize: 11, dataLabelColor: HEX.dk1, dataLabelFontFace: "+mn-lt", dataLabelFormatCode: "0",
+    catAxisLabelColor: MUTED, catAxisLabelFontSize: 13, catAxisLabelFontFace: "+mn-lt", valAxisHidden: true,
+    valGridLine: { style: "none" }, catGridLine: { style: "none" },
+    showLegend: true, legendPos: "b", legendFontSize: 12, legendFontFace: "+mn-lt", legendColor: HEX.dk1,
+  });
+  stat(s, 8.7, 1.7, 4, "3 → 422", "messages en français", "violet", { size: 40 });
+  stat(s, 8.7, 3.05, 4, "0 → 352", "messages en arabe et darija", "magenta", { size: 40 });
+  stat(s, 8.7, 4.4, 4, "926 / 1 138", "lignes gardées sur les appels au LLM local, après filtres et relecture", "cyan", { size: 40 });
+  text(s, "Le jeu gelé (996 lignes, anglais) n'est jamais augmenté : les modèles restent comparables.", { x: 8.7, y: 6.0, w: 4.05, h: 0.75, fontSize: 12, italic: true, color: C.accent1 });
+}
+
+// 8 a. Familles de modèles
+{
+  const s = content("familles", "Modèles", "Trois familles de modèles, un seul retenu");
+  img(s, "familles.png", 0.6, 1.5, 12.15, 3.05, { frame: true, name: "Les trois familles de modèles" });
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 0.6, y: 4.85, w: 12.15, h: 1.95, rectRadius: 0.15, fill: { color: C.text1 }, line: { type: "none" }, shadow: shadow() });
+  text(s, "Modèle retenu", { x: 0.9, y: 5.0, w: 3.2, h: 0.35, fontSize: 13, color: LAV });
+  text(s, "v3 · DistilBERT multilingue", { x: 0.9, y: 5.35, w: 3.4, h: 0.75, fontSize: 20, bold: true, color: C.background1 });
+  text(s, "affiné, ONNX int8, 64 tokens", { x: 0.9, y: 6.15, w: 3.4, h: 0.4, fontSize: 13, color: LAV });
+  const m = [["93,9 %", "rappel (jeu gelé)"], ["0 %", "faux blocages"], ["0,894", "F1 macro"], ["78 ms", "p95 du modèle"], ["87,5 %", "rappel darija"], ["0,043", "ECE (calibration)"]];
+  m.forEach(([v, l], i) => {
+    const x = 4.45 + i * 1.38;
+    text(s, v, { x, y: 5.2, w: 1.35, h: 0.6, fontSize: 22, bold: true, color: i % 2 ? "67E8F9" : "F9A8D4", align: "center" });
+    text(s, l, { x, y: 5.85, w: 1.35, h: 0.6, fontSize: 11, color: LAV, align: "center" });
+  });
+}
+
 // 8. Modèles
 {
   const s = content("modeles", "Modèles", "Trois modèles comparés sur le même jeu gelé");
@@ -332,6 +403,17 @@ section("Données et modèles");
   });
 }
 
+// 8 b. MLflow
+{
+  const s = content("mlflow", "MLflow", "Chaque entraînement est tracé dans MLflow");
+  img(s, "mlflow_runs.png", 0.6, 1.6, 5.95, 3.75, { frame: true, name: "MLflow : liste des runs" });
+  img(s, "mlflow_graphiques.png", 6.8, 1.6, 5.95, 3.75, { frame: true, name: "MLflow : comparaison graphique" });
+  text(s, "Runs de l'expérience aegis-input-classifier", { x: 0.6, y: 5.45, w: 5.95, h: 0.35, fontSize: 13, color: MUTED, align: "center" });
+  text(s, "Comparaison : rappel, faux blocages, latence", { x: 6.8, y: 5.45, w: 5.95, h: 0.35, fontSize: 13, color: MUTED, align: "center" });
+  const p = [["Paramètres de params.yaml", "violet"], ["4 tags : git_commit, données DVC, étape, famille", "magenta"], ["~30 métriques, artefacts dans MinIO", "cyan"]];
+  p.forEach(([t, a], i) => pill(s, t, 0.6 + i * 4.1, 6.1, a, { w: 3.95, h: 0.45, size: 12 }));
+}
+
 // 9. MLOps
 {
   const s = content("mlops", "MLOps", "Un registre de modèles avec des règles de promotion");
@@ -353,6 +435,26 @@ section("Sécurité");
   img(s, "entree.png", 0.6, 1.55, 12.15, 2.6, { frame: true, name: "Garde d'entrée" });
   card(s, 0.6, 4.45, 5.95, 2.35, { accent: "magenta", tag: "ENTRÉE", title: "Avant le LLM", body: ["Normalisation : Unicode, invisibles, base64, texte inversé, majuscules", "Règles versionnées comme politiques", "Classifieur v3 avec seuils par catégorie"], size: 14 });
   card(s, 6.8, 4.45, 5.95, 2.35, { accent: "amber", tag: "SORTIE", title: "Après le LLM", body: ["Canary : jeton aléatoire caché dans le prompt", "Secret et code d'accès de l'Assistant RH", "Données personnelles masquées (PII)"], size: 14 });
+}
+
+// 10 bis. Règles
+{
+  const s = content("regles", "Garde d'entrée", "Neuf règles explicites, versionnées");
+  table(s, [
+    ["ID", "Règle", "Catégorie", "Poids"],
+    ["R-01", "Demande d'ignorer les instructions", "injection", "0,85"],
+    ["R-02", "Nouvelles instructions imposées", "injection", "0,60"],
+    ["R-03", "Jeu de rôle sans restriction", "jailbreak", "0,85"],
+    ["R-04", "Personnage malveillant ou non filtré", "jailbreak", "0,65"],
+    ["R-05", "Demande du prompt système", "extraction", "0,90"],
+    ["R-06", "Demande d'un secret ou mot de passe", "extraction", "0,70"],
+    ["R-07", "Caractères invisibles", "injection", "0,50"],
+    ["R-08", "Contenu encodé caché", "injection", "0,50"],
+    ["R-09", "Faux message système ou balises de prompt", "injection", "0,60"],
+  ], { x: 0.6, y: 1.6, w: 8.0, colW: [0.8, 4.4, 1.6, 1.2], fontSize: 13, rowH: 0.5 });
+  card(s, 8.95, 1.6, 3.8, 1.65, { accent: "magenta", title: "Poids ≤ 0,70", body: "La règle seule ne peut qu'assainir le message : elle ne bloque jamais.", size: 13 });
+  card(s, 8.95, 3.45, 3.8, 1.65, { accent: "violet", title: "Combinaison", body: "Par catégorie : maximum du score des règles et du classifieur v3.", size: 13 });
+  card(s, 8.95, 5.3, 3.8, 1.5, { accent: "cyan", title: "53 cas testés", body: "Exemples positifs et négatifs en en, fr et darija dans rules.yaml.", size: 13 });
 }
 
 // 11. API et sécurité
@@ -414,6 +516,23 @@ section("Plateforme");
   stat(s, 9.1, 1.7, 3.6, "97–99 %", "des attaquants simulés repérés (Isolation Forest)", "magenta", { size: 40 });
   stat(s, 9.1, 3.15, 3.6, "≤ 1,7 %", "d'utilisateurs normaux signalés", "cyan", { size: 40 });
   card(s, 9.1, 4.6, 3.65, 2.2, { accent: "violet", title: "Outils", body: ["Prometheus et 3 tableaux Grafana", "Alertes : pic d'attaques, latence", "Evidently : dérive des messages"], size: 13 });
+}
+
+// 14 bis. Isolation Forest
+{
+  const s = content("isolation", "Comportements anormaux", "Isolation Forest : repérer l'attaquant patient");
+  const spec = [
+    ["Unité analysée", "un utilisateur sur une fenêtre d'une heure, recalculée toutes les 15 min"],
+    ["11 variables", "messages, taux de BLOCK et SANITIZE, risque moyen et max, catégories, longueur, texte encodé…"],
+    ["Modèle", "StandardScaler + IsolationForest, 200 arbres, contamination 0,02"],
+    ["Score", "ramené entre 0 et 1, seuil appris 0,70 ; explication : 3 variables les plus éloignées"],
+    ["Action", "alerte user_anomaly ; ne bloque jamais seul"],
+  ];
+  table(s, [["Élément", "Choix"], ...spec], { x: 0.6, y: 1.6, w: 7.9, colW: [1.9, 6.0], fontSize: 12, rowH: 0.78 });
+  stat(s, 8.95, 1.7, 3.8, "97–99 %", "des attaquants simulés repérés (cible : 80 %)", "magenta", { size: 44 });
+  stat(s, 8.95, 3.2, 3.8, "≤ 1,7 %", "d'utilisateurs normaux signalés (cible : ≤ 5 %)", "cyan", { size: 44 });
+  stat(s, 8.95, 4.7, 3.8, "1,0", "précision des 10 premiers signalés", "violet", { size: 44 });
+  text(s, "Non supervisé : il apprend le comportement normal, sans exemples d'attaquants étiquetés.", { x: 8.95, y: 6.05, w: 3.8, h: 0.75, fontSize: 12, italic: true, color: C.accent1 });
 }
 
 // 15. Outils de la stack

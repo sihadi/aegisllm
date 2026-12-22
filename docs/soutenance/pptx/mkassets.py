@@ -107,11 +107,11 @@ def main():
     background("bg_dark.png", VIOLET, MAGENTA)
     logo("logo.png")
     crop(figs / "architecture.png", "architecture.png", (96, 240, 2700, 1620))
-    for f in ["docker", "promotion", "surveillance", "recall"]:
+    for f in ["docker", "promotion", "surveillance", "recall", "familles"]:
         crop(figs / f"{f}.png", f"{f}.png")
     # schémas du rapport : on retire leur titre de figure (« 5.5 Le pipeline DVC »…)
     crop(figs / "dvc.png", "dvc.png", (0, 95, 1723, 528))
-    crop(figs / "entree.png", "entree.png", (0, 85, 1576, 416))
+    crop(figs / "entree.png", "entree.png", (0, 135, 1713, 416))  # avec les étiquettes de décision
     for f in caps.glob("*.png"):
         shutil.copy(f, OUT / f.name)
     tops = [
