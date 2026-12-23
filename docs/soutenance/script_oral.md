@@ -2,13 +2,13 @@
 
 Équipe : Aya Sihadi, Mohamed Amine Lasri, Mohamed Omari Bettahi · Encadrante : Pr. Soukaina Gouraguine
 
-Généré par `pptx/build_pptx.js` à partir de `pptx/deck_content.js` : 28 diapositives, 2977 mots, soit environ 23 minutes à 130 mots par minute, avant la démonstration.
+Généré par `pptx/build_pptx.js` à partir de `pptx/deck_content.js` : 29 diapositives, 3115 mots, soit environ 24 minutes à 130 mots par minute, avant la démonstration.
 
 | Orateur | Diapositives | Durée estimée |
 |---|---|---|
-| Aya Sihadi | 1, 2, 3, 4, 5, 6, 14, 15, 16, 27 | 8 min |
-| Mohamed Amine Lasri | 7, 8, 9, 10, 11, 12, 13, 24, 25 | 7 min |
-| Mohamed Omari Bettahi | 17, 18, 19, 20, 21, 22, 23, 26, 28 | 7 min |
+| Aya Sihadi | 1, 2, 3, 4, 5, 6, 14, 15, 16, 28 | 8 min |
+| Mohamed Amine Lasri | 7, 8, 9, 10, 11, 12, 13, 24, 25, 26 | 8 min |
+| Mohamed Omari Bettahi | 17, 18, 19, 20, 21, 22, 23, 27, 29 | 7 min |
 
 ## Introduction
 
@@ -22,7 +22,7 @@ Bonjour Madame Gouraguine. Nous sommes Aya Sihadi, Mohamed Amine Lasri et Mohame
 
 **Aya Sihadi**
 
-Voici le déroulé. Je commence par le problème, les objectifs fixés par le cahier des charges, l'architecture et le circuit d'un message. Mohamed Amine Lasri présente ensuite les données, les modèles, le MLOps, les gardes et l'API, puis la qualité et notre démarche. Mohamed Omari Bettahi présente le déploiement Docker, les interfaces, la surveillance, la boucle humaine, le Red Team Lab et les difficultés rencontrées. Je termine avec la conclusion avant la démonstration.
+Voici le déroulé. Je commence par le problème, les objectifs fixés par le cahier des charges, l'architecture et le circuit d'un message. Mohamed Amine Lasri présente ensuite les données, les modèles, le MLOps, les gardes et l'API, puis la qualité, l'intégration continue et notre démarche. Mohamed Omari Bettahi présente le déploiement Docker, les interfaces, la surveillance, la boucle humaine, le Red Team Lab et les difficultés rencontrées. Je termine avec la conclusion avant la démonstration.
 
 ### 3. Un LLM d'entreprise se manipule avec des mots
 
@@ -164,29 +164,35 @@ Le Red Team Lab rejoue 432 attaques que le modèle n'a jamais vues pendant l'ent
 
 **Mohamed Amine Lasri**
 
-La qualité est vérifiée à chaque commit par des hooks : Ruff pour le style et les règles de sécurité, mypy pour les types et gitleaks pour les secrets. Nous avons plus de 400 tests : unitaires, intégration, données, sécurité et comportement du modèle. Les scanners complètent : Bandit pour le code, pip-audit pour les dépendances, Trivy pour les images et OWASP ZAP pour l'application web. Les tests de comportement ont trouvé une vraie faille : un message écrit en majuscules changeait la décision de v3 dans 71 % des cas. Nous l'avons corrigée par une normalisation, et un test l'empêche de revenir.
+La qualité est vérifiée à chaque commit par des hooks : Ruff pour le style et les règles de sécurité, mypy pour les types et gitleaks pour les secrets. Nous avons plus de 400 tests : unitaires, intégration, données, sécurité et comportement du modèle. Les scanners complètent : Bandit pour le code et pip-audit pour les dépendances ; Trivy et OWASP ZAP sont prévus pour la suite. Les tests de comportement ont trouvé une vraie faille : un message écrit en majuscules changeait la décision de v3 dans 71 % des cas. Nous l'avons corrigée par une normalisation, et un test l'empêche de revenir.
+
+### 25. Chaque push est vérifié par GitHub Actions
+
+**Mohamed Amine Lasri**
+
+La CI tourne sur GitHub Actions à chaque push et à chaque pull request. Elle installe Python 3.11 et les dépendances aux versions exactes du fichier uv.lock : l'installation est la même partout. Elle vérifie ensuite le style avec Ruff et les types avec mypy, puis lance les tests : 452 tests réussis et 82 % du code couvert. Une dernière étape impose au moins 85 % de couverture sur les gardes, le cœur sécurité du projet : elles sont à 95 %, et la CI échoue si on descend en dessous. Avant même le commit, les hooks pre-commit refont ces contrôles et gitleaks bloque tout secret. Le déploiement reste manuel, mais reproductible en une seule commande Docker Compose ; la prochaine étape serait de construire, scanner et publier les images directement en CI.
 
 ## Bilan
 
-### 25. 14 étapes, chacune vérifiée et documentée
+### 26. 14 étapes, chacune vérifiée et documentée
 
 **Mohamed Amine Lasri**
 
 Notre démarche a été très structurée : 14 étapes faites strictement dans l'ordre, chacune avec des critères d'acceptation vérifiés avant de passer à la suivante. Pour chaque étape, le journal explique ce qui a été fait, pourquoi, comment on l'a vérifié et ce qui reste limité. La matrice de traçabilité relie les 24 exigences fonctionnelles et les 18 non fonctionnelles à leur code et à leurs tests, qui sont eux-mêmes marqués par exigence. Enfin, 13 ADR documentent nos décisions importantes avec les alternatives étudiées.
 
-### 26. Ce qui nous a ralentis, et nos réponses
+### 27. Ce qui nous a ralentis, et nos réponses
 
 **Mohamed Omari Bettahi**
 
 Nos principales difficultés étaient matérielles. Avec 16 gigaoctets de mémoire, sans GPU et d'autres projets en parallèle, certaines constructions Docker ont pris plusieurs heures ; nous avons séparé les dépendances en couches et désactivé la compression à l'export. Le LLM sur CPU mettait 85 secondes à lire son prompt système à froid : nous le gardons en mémoire, nous préchauffons le cache au démarrage et nous limitons la longueur des réponses. Windows Smart App Control bloquait aussi certains exécutables, ce qui nous a obligés à utiliser des versions Python pures ou à lancer des outils dans Docker. Enfin, le manque de données non anglaises a été compensé par l'augmentation et le modèle multilingue.
 
-### 27. Conclusion et perspectives
+### 28. Conclusion et perspectives
 
 **Aya Sihadi**
 
-En conclusion, AegisLLM protège un assistant LLM de bout en bout : deux gardes autour du modèle, un classifieur multilingue à 93,9 % de rappel sans faux blocage, aucune fuite pendant la campagne Red Team, une plateforme Docker complète, une surveillance en temps réel et une boucle humaine qui améliore le modèle. Pour la suite, nous voulons renforcer la détection en darija et en leet speak, utiliser un GPU pour un LLM plus rapide et plus grand, brancher la CI/CD sur GitHub et enrichir le Red Team Lab avec de nouvelles attaques.
+En conclusion, AegisLLM protège un assistant LLM de bout en bout : deux gardes autour du modèle, un classifieur multilingue à 93,9 % de rappel sans faux blocage, aucune fuite pendant la campagne Red Team, une plateforme Docker complète, une surveillance en temps réel et une boucle humaine qui améliore le modèle. Pour la suite, nous voulons renforcer la détection en darija et en leet speak, utiliser un GPU pour un LLM plus rapide et plus grand, ajouter le déploiement continu des images et enrichir le Red Team Lab avec de nouvelles attaques.
 
-### 28. Merci et démonstration
+### 29. Merci et démonstration
 
 **Mohamed Omari Bettahi**
 

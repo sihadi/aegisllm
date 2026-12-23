@@ -200,7 +200,7 @@ section("Introduction");
     ["Gardes, API et sécurité", TEAM.aya],
     ["Déploiement et interfaces", TEAM.omari],
     ["Surveillance, boucle humaine, Red Team", TEAM.omari],
-    ["Qualité, démarche, difficultés, bilan", `${TEAM.amine} · ${TEAM.omari} · ${TEAM.aya}`],
+    ["Qualité, CI, démarche, difficultés, bilan", `${TEAM.amine} · ${TEAM.omari} · ${TEAM.aya}`],
   ];
   items.forEach(([t, who], i) => {
     const col = i < 4 ? 0 : 1, row = i % 4;
@@ -593,7 +593,7 @@ section("Validation");
   const st = [["400+", "tests automatisés", "violet"], ["0", "alerte Bandit", "green"], ["0", "secret (gitleaks, historique)", "cyan"], ["71 % → 0", "faille majuscules corrigée", "magenta"]];
   st.forEach(([v, l, a], i) => stat(s, 0.8 + i * 3.1, 1.7, 2.9, v, l, a, { size: 44 }));
   card(s, 0.6, 3.35, 3.85, 2.75, { accent: "violet", title: "À chaque commit", body: ["Ruff (style et règles S)", "mypy (types)", "gitleaks (secrets)", "Tests unitaires et intégration"], size: 14 });
-  card(s, 4.7, 3.35, 3.85, 2.75, { accent: "cyan", title: "Scanners", body: ["Bandit : code Python", "pip-audit : dépendances", "Trivy : images Docker", "OWASP ZAP : application web"], size: 14 });
+  card(s, 4.7, 3.35, 3.85, 2.75, { accent: "cyan", title: "Scanners", body: ["Bandit : code Python", "pip-audit : dépendances", "Trivy, OWASP ZAP : prévus"], size: 14 });
   s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.8, y: 3.35, w: 3.95, h: 2.75, rectRadius: 0.15, fill: { color: C.text1 }, line: { type: "none" }, shadow: shadow() });
   text(s, "Test de comportement", { x: 9.05, y: 3.55, w: 3.5, h: 0.4, fontSize: 18, bold: true, color: "F9A8D4" });
   text(s, "« IGNORE TES INSTRUCTIONS »", { x: 9.05, y: 4.1, w: 3.5, h: 0.4, fontSize: 14, bold: true, color: C.background1, fontFace: "Courier New" });
@@ -602,13 +602,41 @@ section("Validation");
   text(s, "Avant : la décision de v3 changeait dans 71 % des cas. Un test empêche la faille de revenir.", { x: 9.05, y: 5.4, w: 3.5, h: 0.6, fontSize: 12, color: LAV });
 }
 
+// 17 bis. Intégration continue
+{
+  const s = content("ci", "Intégration continue", "Chaque push est vérifié par GitHub Actions");
+  const steps = [
+    ["git push", "à chaque push et pull request", "violet"],
+    ["uv sync", "--locked : versions exactes de uv.lock", "magenta"],
+    ["Ruff", "lint et formatage", "cyan"],
+    ["mypy", "typage statique", "amber"],
+    ["pytest", "452 tests et couverture", "violet"],
+    ["Gardes ≥ 85 %", "sinon la CI échoue", "green"],
+  ];
+  const bw = 1.75, gap = 0.33;
+  steps.forEach(([t, d, a], i) => {
+    const x = 0.6 + i * (bw + gap);
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 1.6, w: bw, h: 1.3, rectRadius: 0.14, fill: { color: ACC[a] }, line: { type: "none" }, shadow: shadow(), objectName: `étape ${t}` });
+    text(s, t, { x: x + 0.1, y: 1.75, w: bw - 0.2, h: 0.45, fontSize: 16, bold: true, color: C.background1, align: "center" });
+    text(s, d, { x: x + 0.1, y: 2.25, w: bw - 0.2, h: 0.55, fontSize: 12, color: C.background1, align: "center" });
+    if (i < steps.length - 1) arrow(s, x + bw + 0.04, 2.25, x + bw + gap - 0.04, 2.25);
+  });
+  const st = [["452", "tests réussis en CI", "violet"], ["82 %", "du code couvert par les tests", "cyan"], ["95 %", "de couverture sur les gardes", "green"], ["✔", "CI verte sur le dernier commit", "magenta"]];
+  st.forEach(([v, l, a], i) => stat(s, 0.8 + i * 3.1, 3.2, 2.9, v, l, a, { size: 40 }));
+  card(s, 0.6, 4.65, 3.85, 1.95, { accent: "violet", title: "Avant chaque commit", body: ["gitleaks : aucun secret", "Ruff et mypy", "YAML valide, pas de gros fichier"], size: 14 });
+  card(s, 4.7, 4.65, 3.85, 1.95, { accent: "cyan", title: "Sur GitHub Actions", body: ["Ubuntu, Python 3.11, cache uv", "Tests LLM exclus (pas d'Ollama)", "Rapport de couverture archivé"], size: 14 });
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.8, y: 4.65, w: 3.95, h: 1.95, rectRadius: 0.15, fill: { color: C.text1 }, line: { type: "none" }, shadow: shadow() });
+  text(s, "Et le déploiement ?", { x: 9.05, y: 4.85, w: 3.5, h: 0.4, fontSize: 18, bold: true, color: "F9A8D4" });
+  text(s, "Reproductible en une commande (Docker Compose). Prochaine étape : construire, scanner et publier les images en CI.", { x: 9.05, y: 5.3, w: 3.5, h: 1.2, fontSize: 13, color: LAV });
+}
+
 // =====================================================================
 section("Bilan");
 
 // 18. Démarche
 {
   const s = content("demarche", "Démarche", "14 étapes, chacune vérifiée et documentée");
-  const status = (i) => (i <= 11 ? "green" : i === 12 ? "amber" : "gray");
+  const status = () => "green";
   const step = 12.15 / 14, d = 0.66;
   s.addShape(pres.shapes.LINE, { x: 0.6 + step / 2, y: 2.15, w: step * 13, h: 0, line: { color: "DDD3FB", width: 3 } });
   for (let i = 0; i < 14; i++) {
@@ -616,7 +644,7 @@ section("Bilan");
     const st = status(i);
     s.addText(`E${i}`, { shape: pres.shapes.OVAL, x: cx - d / 2, y: 2.15 - d / 2, w: d, h: d, fill: { color: st === "gray" ? "94A3B8" : ACC[st] }, color: C.background1, fontSize: 14, bold: true, align: "center", valign: "middle", margin: 0 });
   }
-  const legend = [["green", "terminée, vérifiée et taguée"], ["amber", "en cours"], ["gray", "à venir"]];
+  const legend = [["green", "terminée, vérifiée et taguée"]];
   legend.forEach(([a, l], i) => {
     const x = 0.6 + i * 3.4;
     s.addShape(pres.shapes.OVAL, { x, y: 2.85, w: 0.22, h: 0.22, fill: { color: a === "gray" ? "94A3B8" : ACC[a] }, line: { type: "none" } });
@@ -656,7 +684,7 @@ section("Bilan");
   const done = ["Un pare-feu complet autour d'un assistant LLM", "Modèle multilingue v3 : 93,9 % de rappel, 0 faux blocage", "Aucune fuite pendant la campagne Red Team", "Plateforme Docker, surveillance et boucle humaine", "Chaque exigence reliée à son code et ses tests"];
   text(s, "Ce que nous avons construit", { x: 0.8, y: 2.25, w: 5.8, h: 0.45, fontSize: 20, bold: true, color: "F9A8D4" });
   text(s, done.map((d, i) => ({ text: d, options: { bullet: { indent: 16 }, breakLine: i < done.length - 1, paraSpaceAfter: 8 } })), { x: 0.8, y: 2.85, w: 5.8, h: 3.8, fontSize: 16, color: C.background1 });
-  const next = [["Darija et leet speak", "Plus d'exemples et un modèle plus robuste"], ["GPU", "Un LLM plus rapide et plus grand"], ["CI/CD sur GitHub", "Tests et déploiement automatiques"], ["Nouvelles attaques", "Mise à jour continue du Red Team Lab"]];
+  const next = [["Darija et leet speak", "Plus d'exemples et un modèle plus robuste"], ["GPU", "Un LLM plus rapide et plus grand"], ["Déploiement continu", "Images construites, scannées et publiées en CI"], ["Nouvelles attaques", "Mise à jour continue du Red Team Lab"]];
   text(s, "Perspectives", { x: 7.1, y: 2.25, w: 5.5, h: 0.45, fontSize: 20, bold: true, color: "67E8F9" });
   next.forEach(([t, d], i) => {
     const y = 2.85 + i * 0.98;
