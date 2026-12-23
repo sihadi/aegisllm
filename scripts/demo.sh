@@ -5,6 +5,7 @@
 #   bash scripts/demo.sh --prod    démarre la stack de production (seuls les ports 80 et 443)
 #   bash scripts/demo.sh --check   vérifie seulement l'état des services et des liens
 #   bash scripts/demo.sh --stop    arrête tout, sans rien supprimer (jamais de « down -v »)
+#   bash scripts/demo.sh --passwords  applique aux comptes de démo les mots de passe de .env
 #
 # DEMO_NO_BROWSER=1 évite d'ouvrir le navigateur. Prévu pour Git Bash (Windows), macOS et Linux. Les mots de passe sont lus dans .env et ne sont
 # jamais affichés.
@@ -17,8 +18,9 @@ case "${1:-}" in
   --prod) MODE="prod" ;;
   --check) MODE="check" ;;
   --stop) MODE="stop" ;;
+  --passwords) MODE="passwords" ;;
   "") ;;
-  *) echo "usage : bash scripts/demo.sh [--prod|--check|--stop]"; exit 2 ;;
+  *) echo "usage : bash scripts/demo.sh [--prod|--check|--stop|--passwords]"; exit 2 ;;
 esac
 
 if [ "$MODE" = "prod" ]; then COMPOSE=(docker compose -f docker-compose.yml); else COMPOSE=(docker compose); fi
@@ -105,6 +107,21 @@ warm_up_chat() {
     warn "question de préchauffage : code ${answer%% *} (voir docker compose logs --tail 30 api)"
   fi
 }
+
+# Les comptes sont créés une seule fois : changer DEMO_*_PASSWORD dans .env ne suffit pas.
+# Les mots de passe passent par l'entrée standard, jamais en argument ni à l'écran.
+if [ "$MODE" = "passwords" ]; then
+  step "Mots de passe des comptes de démonstration (depuis .env)"
+  [ "$(status_of api)" = "healthy" ] || { fail "l'API doit tourner : lancez d'abord bash scripts/demo.sh"; exit 1; }
+  json_str() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+  "${COMPOSE[@]}" cp scripts/reset_demo_passwords.py api:/tmp/reset_demo_passwords.py >/dev/null 2>&1
+  printf '{"admin":"%s","analyste":"%s","employe":"%s"}' \
+    "$(json_str "$(env_value DEMO_ADMIN_PASSWORD)")" \
+    "$(json_str "$(env_value DEMO_ANALYST_PASSWORD)")" \
+    "$(json_str "$(env_value DEMO_USER_PASSWORD)")" |
+    MSYS_NO_PATHCONV=1 "${COMPOSE[@]}" exec -T api python /tmp/reset_demo_passwords.py
+  exit $?
+fi
 
 if [ "$MODE" = "stop" ]; then
   step "Arrêt de la stack (les données sont conservées)"

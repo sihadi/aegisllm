@@ -44,7 +44,7 @@ repos:
         types: [python]
       - id: mypy
         name: mypy (src/, api/, ui/)
-        entry: uv run mypy
+        entry: uv run --no-sync python -m mypy  # lanceur mypy.exe bloqué par Smart App Control (ADR 0001)
         language: system
         types: [python]
         pass_filenames: false

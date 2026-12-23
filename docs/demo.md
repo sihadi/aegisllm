@@ -122,6 +122,32 @@ Les trois rôles :
 | Analyste | `analyste` | Chat, Analyseur, File de revue, Surveillance, État du système |
 | Administrateur | `admin` | Toutes, dont Red Team Lab, Politiques, Modèles, Applications, Journal d'audit, Utilisateurs |
 
+### Ouvrir l'application à d'autres personnes (même Wi-Fi)
+
+Nginx écoute sur toutes les interfaces : depuis un autre PC du même réseau, ouvrir
+`https://<adresse IP du PC>` (lue avec `ipconfig`, ligne « IPv4 Address » de la carte Wi-Fi ;
+elle change à chaque réseau). Seuls l'application et Grafana sont accessibles ainsi. Un réseau
+qui isole les appareils (fréquent en Wi-Fi étudiant) bloque l'accès : utiliser alors le partage
+de connexion d'un téléphone.
+
+Partager seulement `employe` et `analyste` ; garder `admin` privé (il peut désactiver des
+comptes, changer les politiques ou remettre un ancien modèle en production). Un compte partagé
+qui envoie 5 attaques en 10 minutes est bloqué 15 minutes pour tout le monde : le débloquer depuis
+**Utilisateurs** (admin), et faire sa propre démonstration avec un compte non partagé.
+
+### Changer les mots de passe des comptes de démonstration
+
+Les comptes sont créés une seule fois : modifier `.env` ne suffit pas. Après avoir changé
+`DEMO_ADMIN_PASSWORD`, `DEMO_ANALYST_PASSWORD` ou `DEMO_USER_PASSWORD` dans `.env` (10 caractères
+minimum), la stack étant démarrée :
+
+```bash
+bash scripts/demo.sh --passwords
+```
+
+Chaque compte modifié est débloqué et le changement est écrit dans le journal d'audit (sans le
+mot de passe).
+
 ## 4. Démonstration principale (8 à 10 minutes)
 
 Ouvrir trois fenêtres de navigateur à l'avance, une par compte (une fenêtre privée par compte,
