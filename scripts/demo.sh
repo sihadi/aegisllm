@@ -23,7 +23,7 @@ esac
 
 if [ "$MODE" = "prod" ]; then COMPOSE=(docker compose -f docker-compose.yml); else COMPOSE=(docker compose); fi
 SERVICES=(nginx api worker ui ollama postgres minio mlflow langfuse prometheus grafana)
-API_TIMEOUT_S=1800
+API_TIMEOUT_S=2700
 
 ok() { printf '  \033[32m✔\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
@@ -133,6 +133,7 @@ step "Démarrage des services ($MODE)"
 
 step "Attente de l'API (chargement du modèle et préchauffage du LLM : 5 à 15 min)"
 start=$(date +%s)
+api_restarted=0
 while :; do
   st=$(status_of api)
   [ "$st" = "healthy" ] && { ok "API prête en $(( $(date +%s) - start )) s"; break; }
@@ -147,6 +148,14 @@ while :; do
       if [ $(( ($(date +%s) - start) % 60 )) -lt 10 ]; then
         printf '\n'; warn "API « $st » : nouvel essai de démarrage"
         "${COMPOSE[@]}" up -d --no-build >/dev/null 2>&1
+      fi ;;
+    # Mémoire du PC saturée : le chargement du modèle peut rester bloqué sur le disque. Un
+    # redémarrage de l'API (une seule fois) relit le modèle depuis le cache local en 2 à 4 min.
+    unhealthy)
+      if [ $api_restarted -eq 0 ]; then
+        printf '\n'; warn "API bloquée (« unhealthy ») : redémarrage de l'API"
+        "${COMPOSE[@]}" restart api >/dev/null 2>&1
+        api_restarted=1
       fi ;;
   esac
   printf '\r  … %s (%d s)   ' "$st" $(( $(date +%s) - start ))

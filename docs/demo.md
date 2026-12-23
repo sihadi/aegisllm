@@ -54,9 +54,13 @@ la veille : `docker compose restart <service>` (voir la section 7).
 
 ### Plan B : démarrage à froid (au moins 30 minutes avant)
 
-1. Fermer les applications lourdes et **arrêter les autres projets Docker**
-   (`docker compose stop` dans leur dossier). Brancher le chargeur, désactiver la mise en veille.
-   Désactiver Kubernetes dans Docker Desktop s'il est activé (il consomme du CPU).
+1. Fermer les applications lourdes **avant** de lancer le script : suite bureautique (la
+   présentation s'ouvre une fois la plateforme prête), navigateurs inutiles, SQL Server, et
+   **arrêter les autres projets Docker** (`docker compose stop` dans leur dossier). Avec moins de
+   2 Go de mémoire libre, Windows écrit sur le disque et le chargement du modèle peut rester
+   bloqué (constaté le 23/12) ; le script redémarre alors l'API une fois, ce qui la débloque.
+   Brancher le chargeur, désactiver la mise en veille. Désactiver Kubernetes dans Docker Desktop
+   s'il est activé (il consomme du CPU).
 2. Ouvrir **Docker Desktop** et attendre « Engine running ».
 3. Dans Git Bash :
 
